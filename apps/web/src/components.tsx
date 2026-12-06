@@ -173,7 +173,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   return (
     <div className="sheet">
       {!tg && <button className="pill back" onClick={onClose}>← {t.matrix.back}</button>}
-      <h2 className="rise">{title}</h2>
+      {title && <h2 className="rise">{title}</h2>}
       {children}
     </div>
   );
@@ -201,7 +201,7 @@ export function ErrorBox({ onRetry }: { onRetry: () => void }) {
 
 /* ---------- оплата: белый «чек» среди тёмного стекла ---------- */
 
-export function Paywall({ product, i = 0 }: { product: 'ikigai' | 'map'; i?: number }) {
+export function Paywall({ product, i = 0, onPaid }: { product: 'ikigai' | 'map'; i?: number; onPaid?: () => void }) {
   const { t, state, buy } = useApp();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -216,6 +216,7 @@ export function Paywall({ product, i = 0 }: { product: 'ikigai' | 'map'; i?: num
     const ok = await buy(product);
     setBusy(false);
     setMsg(ok ? p.paid : p.failed);
+    if (ok) onPaid?.();
   };
   return (
     <div className="receipt tile-in" style={st(i)}>
@@ -311,5 +312,106 @@ export function Motes({ n = 9 }: { n?: number }) {
         <span key={i} style={{ '--i': i, left: `${(i * 37) % 100}%`, top: `${20 + ((i * 53) % 70)}%` } as CSSProperties} />
       ))}
     </div>
+  );
+}
+
+/* ---------- «Прослушать»: голос Claude (capability «tts»); где его нет — кнопки нет ---------- */
+
+type TtsState = 'idle' | 'starting' | 'speaking' | 'paused';
+interface Tts {
+  speak(what: string | { text: string; language?: string }[], o?: { language?: string }): Promise<unknown>;
+  stop(): Promise<void>;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
+  onState(h: (e: { state: TtsState; reason?: string }) => void): () => void;
+}
+let ttsPromise: Promise<Tts | null> | null = null;
+function getTts(): Promise<Tts | null> {
+  const c = (window as unknown as { claude?: { use?: (n: string) => Promise<unknown> } }).claude;
+  if (!c?.use) return Promise.resolve(null);
+  return (ttsPromise ??= c.use('tts').then((t) => (t as Tts) ?? null, () => null));
+}
+
+/** Текст разбора без разметки, по абзацу на строку — так голос читает ровно. */
+function speechLines(text: string): string[] {
+  return text.split('\n').map((l) => l.replace(/^#{1,3}\s+|^(?:[-•●📍*]|\d+\.)\s+/, '').replace(/\*\*/g, '').trim())
+    .filter(Boolean).map((l) => l.slice(0, 1900));
+}
+
+export function ListenButton({ text, ready = true }: { text: string; ready?: boolean }) {
+  const { t, state } = useApp();
+  const [tts, setTts] = useState<Tts | null>(null);
+  const [st, setSt] = useState<TtsState>('idle');
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    let off: (() => void) | undefined;
+    getTts().then((x) => {
+      if (!alive || !x) return;
+      setTts(x);
+      off = x.onState(({ state: s, reason }) => { setSt(s); if (reason === 'not_granted') setGone(true); });
+    });
+    return () => { alive = false; off?.(); };
+  }, []);
+  useEffect(() => () => { tts?.stop().catch(() => undefined); }, [tts]);
+  if (!tts || gone) return null;
+  const lang = state.user.lang;
+  const play = () => {
+    haptic();
+    if (st === 'speaking' || st === 'starting') { tts.pause().catch(() => undefined); return; }
+    if (st === 'paused') { tts.resume().catch(() => undefined); return; }
+    tts.speak(speechLines(text).map((l) => ({ text: l })), { language: lang }).catch((e: { code?: string }) => {
+      if (e?.code === 'not_granted') setGone(true);
+    });
+  };
+  const on = st !== 'idle';
+  return (
+    <div className="listen rise" style={st_(1)}>
+      <button className={on ? 'listen-btn on' : 'listen-btn'} disabled={!ready} onClick={play}>
+        <span className="eq" aria-hidden><i /><i /><i /></span>
+        {st === 'speaking' || st === 'starting' ? t.listen.pause : st === 'paused' ? t.listen.resume : t.listen.play}
+      </button>
+      {on && <button className="pill" onClick={() => { haptic(); tts.stop().catch(() => undefined); }}>{t.listen.stop}</button>}
+    </div>
+  );
+}
+const st_ = st;
+
+/* ---------- один следующий шаг в конце каждого экрана ---------- */
+
+export function NextCard({ step, onGo, i = 0 }: { step: import('./journey').Step; onGo: () => void; i?: number }) {
+  const { t } = useApp();
+  const n = t.next;
+  let title = '', text = '', cta = '', rune = 'raidho';
+  switch (step.kind) {
+    case 'block':
+      title = step.first ? n.start : step.block.title;
+      text = step.block.teaser;
+      cta = n.read;
+      rune = BLOCK_RUNE[step.block.id] ?? rune;
+      break;
+    case 'form': title = n.formTitle; text = n.formText; cta = n.formCta; rune = 'kenaz'; break;
+    case 'buy':
+      title = step.product === 'ikigai' ? n.ikigaiTitle : n.mapTitle;
+      text = step.product === 'ikigai' ? n.ikigaiText : n.mapText;
+      cta = step.product === 'ikigai' ? n.ikigaiCta : n.mapCta;
+      rune = step.product === 'ikigai' ? 'tiwaz' : 'jera';
+      break;
+    case 'quiz': title = n.quizTitle; text = n.quizText; cta = n.quizCta; rune = 'ansuz'; break;
+    case 'today': title = n.todayTitle; text = n.todayText; cta = n.todayCta; rune = 'sowilo'; break;
+  }
+  return (
+    <button className="next-card tile-in" style={st(i)} onClick={() => { haptic(); onGo(); }}>
+      <span className="next-glow" aria-hidden />
+      <span className="kicker"><span className="dot green" />{n.kicker}</span>
+      <span className="next-row">
+        <span className="rune-badge big"><Rune name={rune} size={20} /></span>
+        <span className="next-body">
+          <span className="next-title">{title}</span>
+          <span className="next-text">{text}</span>
+        </span>
+      </span>
+      <span className="next-cta">{cta} <span aria-hidden>→</span></span>
+    </button>
   );
 }

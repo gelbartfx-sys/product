@@ -1,91 +1,69 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, K, type BlockInfo } from '../api';
 import { useWarm } from '../cache';
 import { useApp } from '../ctx';
-import { BLOCK_RUNE, ErrorBox, Gauge, MatrixChart, Motes, Paywall, Reading, Rune, RuneRing, Sheet, Spinner, st } from '../components';
-import { haptic, share } from '../tg';
+import { energy } from '@karta/core';
+import {
+  BLOCK_RUNE, ErrorBox, Gauge, ListenButton, MatrixChart, Motes, NextCard, Paywall, Reading, Rune, RuneRing, Sheet, Spinner, st,
+} from '../components';
+import { markRead, nextStep, readSet, type Step } from '../journey';
+import { DEMO, haptic, share } from '../tg';
+import { streamBlock } from '../demo';
 
-function ReadingSheet({ block, onClose }: { block: BlockInfo; onClose: () => void }) {
-  const { t, state } = useApp();
-  // текст обычно уже прогрет в простое — открывается мгновенно
-  const { data, failed, reload } = useWarm(K.block(state.user.lang, block.id), () => api.block(block.id));
-  const text = data?.text;
-  return (
-    <Sheet title={block.title} onClose={onClose}>
-      <div className="chips rise" style={st(1)}><span className="rune-badge"><Rune name={BLOCK_RUNE[block.id]} size={15} /></span>{block.energies.map((e) => <span key={e.key} className="chip"><b>{e.id}</b> {e.name}</span>)}</div>
-      {failed ? <ErrorBox onRetry={reload} /> : text ? <div className="tile"><Reading text={text} /></div> : <Spinner label={t.matrix.loading} />}
-    </Sheet>
-  );
-}
-
-function UnlockForm({ i }: { i: number }) {
-  const { t, setState, state } = useApp();
-  const qs = useWarm(K.form(state.user.lang), api.form).data ?? [];
-  const [vals, setVals] = useState<Record<string, number>>({});
-  const [busy, setBusy] = useState(false);
-  const ready = qs.length > 0 && qs.every((q) => vals[q.id] !== undefined);
-  const submit = async () => {
-    setBusy(true);
-    try {
-      const s = await api.submitForm(vals);
-      haptic('success');
-      setState(s);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="tile accent-edge tile-in" style={st(i)}>
-      <span className="kicker"><span className="dot green" />{t.matrix.formKicker}</span>
-      <h2>{t.matrix.formTitle}</h2>
-      <p className="muted-strong">{t.matrix.formLead}</p>
-      {qs.map((q) => (
-        <fieldset key={q.id}>
-          <legend>{q.title}</legend>
-          <div className="options">
-            {q.options.map((o, n) => (
-              <button key={o} className={vals[q.id] === n ? 'opt on' : 'opt'} onClick={() => { haptic(); setVals({ ...vals, [q.id]: n }); }}>
-                <span>{o}</span>
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      ))}
-      <button className="btn primary wide" disabled={!ready || busy} onClick={submit}>{t.matrix.formCta}</button>
-    </div>
-  );
-}
+/**
+ * Вкладка «Матрица» — путь, а не простыня: обзор показывает схему, одну фразу о человеке
+ * и ОДИН следующий шаг. Всё остальное открывается отдельными экранами, и каждый
+ * заканчивается карточкой следующего шага.
+ */
+type Open =
+  | { type: 'block'; id: string }
+  | { type: 'form' }
+  | { type: 'buy'; product: 'ikigai' | 'map' }
+  | { type: 'unlocked'; before: number }
+  | null;
 
 export function MatrixScreen() {
-  const { state, t } = useApp();
-  const [open, setOpen] = useState<BlockInfo | null>(null);
-  const close = useCallback(() => setOpen(null), []);
+  const { state, t, go } = useApp();
+  const [open, setOpen] = useState<Open>(null);
+  const [, bump] = useState(0);
+  const close = useCallback(() => { setOpen(null); bump((x) => x + 1); }, []);
   const blocks = state.blocks ?? [];
-  const m = state.matrix!;
-  if (open) return <ReadingSheet block={open} onClose={close} />;
-
   const opened = blocks.filter((b) => b.unlocked).length;
-  const free = new Set(blocks.filter((b) => b.tier === 'free').flatMap((b) => b.energies.map((e) => e.key)));
-  const showForm = !state.user.formDone && !state.user.ikigaiPaid && !state.user.mapActive;
-  const showPaywall = !state.user.ikigaiPaid && !state.user.mapActive;
-  let i = 2;
 
-  const card = (b: BlockInfo) => (
-    <button key={b.id} className={b.unlocked ? 'tile block tile-in' : 'tile block locked tile-in'} style={st(i++)} disabled={!b.unlocked}
-      onClick={() => { haptic(); setOpen(b); }}>
-      <div className="block-head">
-        <span className="rune-badge"><Rune name={BLOCK_RUNE[b.id]} size={15} /></span>
-        <span className="block-title">{b.title}</span>
-        {b.tier === 'free' && <span className="badge"><span className="dot green" />{t.matrix.free}</span>}
-        {!b.unlocked && <span className="lock" aria-hidden>🔒</span>}
-        {b.unlocked && <span className="go" aria-hidden>›</span>}
-      </div>
-      <div className="teaser">{b.teaser}</div>
-      {b.energies.length > 0 && (
-        <div className="chips">{b.energies.slice(0, 4).map((e) => <span key={e.key} className="chip"><b>{e.id}</b> {e.name}</span>)}</div>
-      )}
-    </button>
-  );
+  /** Перейти к шагу: блок, анкета, оплата — экраном поверх; вопросы и «Сегодня» — вкладкой. */
+  const follow = useCallback((s: Step) => {
+    if (s.kind === 'block') setOpen({ type: 'block', id: s.block.id });
+    else if (s.kind === 'form') setOpen({ type: 'form' });
+    else if (s.kind === 'buy') setOpen({ type: 'buy', product: s.product });
+    else if (s.kind === 'quiz') go('ikigai');
+    else go('today');
+    document.getElementById('scroller')?.scrollTo({ top: 0 });
+  }, [go]);
+
+  if (open?.type === 'block') {
+    const b = blocks.find((x) => x.id === open.id)!;
+    return <BlockSheet key={b.id} block={b} onClose={close} onNext={follow} />;
+  }
+  if (open?.type === 'form') return <FormSheet onClose={close} onDone={() => setOpen({ type: 'unlocked', before: opened })} />;
+  if (open?.type === 'buy') {
+    return (
+      <Sheet title="" onClose={close}>
+        <Paywall product={open.product} onPaid={() => setOpen(open.product === 'ikigai' ? { type: 'unlocked', before: opened } : null)} />
+      </Sheet>
+    );
+  }
+  if (open?.type === 'unlocked') return <UnlockedSheet before={open.before} onClose={close} onNext={follow} />;
+
+  const m = state.matrix!;
+  const read = readSet();
+  const free = new Set(blocks.filter((b) => b.tier === 'free').flatMap((b) => b.energies.map((e) => e.key)));
+  const lang = state.user.lang;
+  const step = nextStep(state);
+  const tap = (b: BlockInfo) => {
+    haptic();
+    if (b.unlocked) setOpen({ type: 'block', id: b.id });
+    else follow(b.tier === 'form' ? { kind: 'form' } : { kind: 'buy', product: 'ikigai' });
+  };
 
   return (
     <div className="screen">
@@ -95,19 +73,140 @@ export function MatrixScreen() {
           <Motes />
           <MatrixChart m={m} highlight={free} />
         </div>
-      </section>
-      <section className="tile tile-in gauge-tile" style={st(1)}>
-        <Gauge part={opened} total={blocks.length} label={t.matrix.gauge} sub={t.matrix.openedShort(opened, blocks.length)} />
+        <div className="hero-cap">
+          <h2>{t.overview.title}</h2>
+          <p className="muted-strong">{t.overview.insight(energy(m.A).name[lang], energy(m.money).name[lang])}</p>
+        </div>
       </section>
 
-      {blocks.filter((b) => b.tier === 'free').map(card)}
-      {blocks.filter((b) => b.tier === 'form').map(card)}
-      {showForm && <UnlockForm i={i++} />}
-      {blocks.filter((b) => b.tier === 'ikigai').map(card)}
-      {showPaywall && <Paywall product="ikigai" i={i++} />}
+      <NextCard step={step} onGo={() => follow(step)} i={1} />
+
+      <section className="tile list tile-in" style={st(2)}>
+        <div className="list-head">
+          <span>{t.overview.blocks}</span>
+          <span className="muted">{t.overview.count(opened, blocks.length)}</span>
+        </div>
+        {blocks.map((b, i) => (
+          <button key={b.id} className={b.unlocked ? 'row-item rise' : 'row-item locked rise'} style={st(i + 3)} onClick={() => tap(b)}>
+            <span className="rune-badge"><Rune name={BLOCK_RUNE[b.id]} size={15} /></span>
+            <span className="row-title">{b.title}</span>
+            {read.has(b.id) ? <span className="row-done" aria-label={t.overview.read}>✓</span>
+              : b.unlocked ? <span className="go" aria-hidden>›</span> : <span className="lock" aria-hidden>🔒</span>}
+          </button>
+        ))}
+      </section>
 
       {state.tail && <p className="note center">{t.matrix.tail}: {state.tail.join('-')}</p>}
       <button className="btn ghost wide" onClick={() => share(t.onboarding.title)}>{t.share}</button>
     </div>
+  );
+}
+
+/* ---------- экран блока: текст, «Прослушать», в конце — следующий шаг ---------- */
+
+function BlockSheet({ block, onClose, onNext }: { block: BlockInfo; onClose: () => void; onNext: (s: Step) => void }) {
+  const { t, state } = useApp();
+  const ru = state.user.lang === 'ru';
+  const [live, setLive] = useState('');
+  const [done, setDone] = useState(false);
+  const [round, setRound] = useState(0);
+  // рабочая версия: текст с сервера (обычно уже прогрет); демо: пишет Claude на глазах
+  const warmText = useWarm(DEMO ? null : K.block(state.user.lang, block.id), () => api.block(block.id));
+  useEffect(() => { markRead(block.id); }, [block.id]);
+  useEffect(() => {
+    if (!DEMO) return;
+    let alive = true;
+    setLive('');
+    setDone(false);
+    streamBlock(block.id, (x) => { if (alive) setLive(x); }, round > 0).then(() => { if (alive) setDone(true); });
+    return () => { alive = false; };
+  }, [block.id, round]);
+  const text = DEMO ? live : warmText.data?.text ?? '';
+  const finished = DEMO ? done : !!warmText.data;
+  const next = nextStep(state, block.id);
+
+  return (
+    <Sheet title={block.title} onClose={onClose}>
+      <div className="chips rise" style={st(1)}>
+        <span className="rune-badge"><Rune name={BLOCK_RUNE[block.id]} size={15} /></span>
+        {block.energies.map((e) => <span key={e.key} className="chip"><b>{e.id}</b> {e.name}</span>)}
+      </div>
+      {text && <ListenButton text={text} ready={finished} />}
+      {!DEMO && warmText.failed ? <ErrorBox onRetry={warmText.reload} />
+        : text ? <div className="tile"><Reading text={text} /></div>
+        : <Spinner label={DEMO ? (ru ? 'Claude пишет твой разбор…' : 'Claude is writing your reading…') : t.matrix.loading} />}
+      {finished && <NextCard step={next} onGo={() => onNext(next)} />}
+      {DEMO && done && (
+        <button className="btn ghost wide" onClick={() => { haptic(); setRound(round + 1); }}>{ru ? 'Написать заново' : 'Write again'}</button>
+      )}
+    </Sheet>
+  );
+}
+
+/* ---------- анкета: по вопросу на экран ---------- */
+
+function FormSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { t, state, setState } = useApp();
+  const qs = useWarm(K.form(state.user.lang), api.form).data ?? [];
+  const [i, setI] = useState(0);
+  const [vals, setVals] = useState<Record<string, number>>({});
+  const [busy, setBusy] = useState(false);
+  if (!qs.length) return <Sheet title={t.matrix.formTitle} onClose={onClose}><Spinner label="" /></Sheet>;
+  const q = qs[i];
+  const pick = async (n: number) => {
+    haptic();
+    const next = { ...vals, [q.id]: n };
+    setVals(next);
+    if (i < qs.length - 1) { setTimeout(() => setI(i + 1), 260); return; } // выбор подпрыгнул — и следующий вопрос
+    setBusy(true);
+    try {
+      setState(await api.submitForm(next));
+      haptic('success');
+      onDone();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet title={t.matrix.formTitle} onClose={onClose}>
+      <div className="dots rise">{qs.map((x, n) => <span key={x.id} className={n <= i ? 'on' : ''} />)}</div>
+      <div key={q.id}>
+        <p className="muted rise" style={st(1)}>{t.form.step(i + 1, qs.length)}</p>
+        <h3 className="q-title rise" style={st(2)}>{q.title}</h3>
+        <div className="options col">
+          {q.options.map((o, n) => (
+            <button key={o} disabled={busy} className={vals[q.id] === n ? 'opt on tile-in' : 'opt tile-in'} style={st(n + 3)} onClick={() => pick(n)}>
+              <span>{o}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+/* ---------- «Открыто ещё N»: дуга дорастает, новые руны вспыхивают ---------- */
+
+function UnlockedSheet({ before, onClose, onNext }: { before: number; onClose: () => void; onNext: (s: Step) => void }) {
+  const { t, state } = useApp();
+  const blocks = state.blocks ?? [];
+  const now = blocks.filter((b) => b.unlocked).length;
+  const fresh = blocks.filter((b) => b.unlocked).slice(before);
+  const next = nextStep(state);
+  return (
+    <Sheet title="" onClose={onClose}>
+      <div className="unlock-hero tile-in" style={st(0)}>
+        <Gauge part={now} total={blocks.length} label={now === blocks.length ? t.unlocked.all.toUpperCase() : t.matrix.gauge}
+          sub={t.overview.count(now, blocks.length)} />
+        <h2>{now === blocks.length ? t.unlocked.all : t.unlocked.more(now - before)}</h2>
+        <p className="muted-strong">{t.unlocked.lead}</p>
+        <div className="fresh-runes">
+          {fresh.map((b, i) => (
+            <span key={b.id} className="rune-badge big pop-in" style={st(i + 2)}><Rune name={BLOCK_RUNE[b.id]} size={20} /></span>
+          ))}
+        </div>
+      </div>
+      <NextCard step={next} onGo={() => onNext(next)} i={3} />
+    </Sheet>
   );
 }

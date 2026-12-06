@@ -6,6 +6,7 @@ import { Ctx, scrollTop, type Tab } from './ctx';
 import { DICT } from './i18n';
 import { DEMO, firstName, haptic, openInvoice } from './tg';
 import { demoCreator, demoReset, demoSetCreator } from './demo';
+import { clearRead } from './journey';
 import { Spinner } from './components';
 import { Onboarding } from './screens/Onboarding';
 import { MatrixScreen } from './screens/MatrixScreen';
@@ -54,6 +55,7 @@ export function App() {
       try {
         if (!formDone && !ikigaiPaid && !mapActive) await warm(K.form(lang), api.form);
         if (ikigaiPaid || mapActive) await warm(K.questions(lang), api.questions);
+        if (DEMO) return; // в демо тексты и карту пишет Claude — только когда человек их открыл
         if (mapActive) {
           await warm(K.actionMap, api.actionMap);
           await warm(K.today(), api.today);
@@ -144,7 +146,7 @@ export function App() {
                 <button className={demoCreator() ? 'pill demo on' : 'pill demo'} onClick={async () => { haptic(); demoSetCreator(!demoCreator()); drop(); transition(1, () => undefined); await refresh(); }}>
                   {demoCreator() ? (ctx.state.user.lang === 'ru' ? '✦ Создатель' : '✦ Creator') : (ctx.state.user.lang === 'ru' ? 'Клиент' : 'Client')}
                 </button>
-                <button className="pill" onClick={async () => { haptic(); demoReset(); drop(); transition(-1, () => undefined); setTab('matrix'); await refresh(); }}>
+                <button className="pill" onClick={async () => { haptic(); demoReset(); clearRead(); drop(); transition(-1, () => undefined); setTab('matrix'); await refresh(); }}>
                   {ctx.state.user.lang === 'ru' ? 'Сброс' : 'Reset'}
                 </button>
               </>

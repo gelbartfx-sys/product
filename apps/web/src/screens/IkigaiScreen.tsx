@@ -3,8 +3,10 @@ import type { Answer } from '@karta/core';
 import { api, K, type QuestionDto } from '../api';
 import { drop, peek, put, warm } from '../cache';
 import { scrollTop, useApp } from '../ctx';
-import { ErrorBox, Paywall, Reading, Spinner, st } from '../components';
-import { haptic } from '../tg';
+import { ErrorBox, ListenButton, NextCard, Paywall, Reading, Spinner, st } from '../components';
+import { markRead, nextStep } from '../journey';
+import { DEMO, haptic } from '../tg';
+import { streamIkigai } from '../demo';
 
 type QData = Awaited<ReturnType<typeof api.questions>>;
 
@@ -23,6 +25,12 @@ export function IkigaiScreen() {
 
   const buildMap = useCallback(async () => {
     setMode('building');
+    if (DEMO) {
+      // текст карты появляется по мере того, как его пишет Claude
+      await streamIkigai((x) => { setMapText(x); setMode('result'); });
+      haptic('success');
+      return;
+    }
     try {
       setMapText((await warm(K.ikigaiMap(lang), api.ikigaiMap)).text);
       setMode('result');
@@ -52,11 +60,14 @@ export function IkigaiScreen() {
   if (mode === 'building') return <div className="screen"><Spinner label={k.building} /></div>;
   if (mode === 'error') return <div className="screen"><ErrorBox onRetry={() => location.reload()} /></div>;
   if (mode === 'result') {
+    markRead('ikigai-map');
+    const next = nextStep(state);
     return (
       <div className="screen">
         <h2 className="rise">{k.result}</h2>
+        {mapText && <ListenButton text={mapText} />}
         <div className="tile"><Reading text={mapText} /></div>
-        <button className="btn primary wide" onClick={() => go('map')}>{k.toMap}</button>
+        <NextCard step={next} onGo={() => go(next.kind === 'buy' ? 'map' : next.kind === 'today' ? 'today' : next.kind === 'quiz' ? 'map' : 'matrix')} />
         <button className="btn ghost wide" onClick={async () => {
           if (!qs.length) {
             const r = await warm(K.questions(lang), api.questions);

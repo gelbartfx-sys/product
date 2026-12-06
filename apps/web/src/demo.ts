@@ -9,6 +9,11 @@ import {
   type Answer, type ActionMap, type Lang, type PointKey,
 } from '@karta/core';
 import type { State, TodayDto, QuestionDto } from './api';
+import styleRu from '../../../content/style-guide.ru.md?raw';
+import styleEn from '../../../content/style-guide.en.md?raw';
+import readingTpl from '../../../content/prompts/reading.md?raw';
+import ikigaiTpl from '../../../content/prompts/ikigai-map.md?raw';
+import actionTpl from '../../../content/prompts/action-map.md?raw';
 
 interface Db {
   lang: Lang;
@@ -20,10 +25,11 @@ interface Db {
   map: ActionMap | null;
   checkins: { date: string; actionId: string }[];
   creator: boolean; // режим создателя: всё открыто без оплаты
+  texts: Record<string, string>; // тексты, написанные Claude: ключ — язык, дата, блок
 }
 
 const KEY = 'karta-demo-v1';
-const fresh = (): Db => ({ lang: 'ru', birthDate: null, form: null, ikigaiPaid: false, mapActive: false, answers: {}, map: null, checkins: [], creator: true });
+const fresh = (): Db => ({ lang: 'ru', birthDate: null, form: null, ikigaiPaid: false, mapActive: false, answers: {}, map: null, checkins: [], creator: true, texts: {} });
 
 function load(): Db {
   try {
@@ -292,9 +298,9 @@ export const demoApi = {
     save();
     return wait({ link: 'demo' }, 250);
   },
-  actionMap: () => {
-    if (!D().map) { D().map = demoMap(); save(); }
-    return wait(D().map, 500);
+  actionMap: async () => {
+    if (!D().map) { D().map = (await aiActionMap()) ?? demoMap(); save(); }
+    return wait(D().map!, 60);
   },
   saveActionMap: (m: ActionMap) => {
     D().map = m;
@@ -311,3 +317,147 @@ export const demoApi = {
   },
   event: (_name: string, _meta?: Record<string, unknown>) => Promise.resolve(undefined),
 };
+
+/* ---------- живые тексты: Claude пишет разбор прямо на странице (capability «sample») ---------- */
+
+type SampleFn = ((input: string, opts?: { onText?: (u: { text: string }) => void; modelTier?: string; cache?: unknown }) =>
+  Promise<{ text: string; truncated: boolean }>) & { json: <T>(input: string, opts?: object) => Promise<T> };
+
+let samplePromise: Promise<SampleFn | null> | null = null;
+let aiOff = false; // зритель не разрешил или Claude недоступен — дальше без него
+
+function getSample(): Promise<SampleFn | null> {
+  if (aiOff) return Promise.resolve(null);
+  const c = (window as unknown as { claude?: { use?: (n: string) => Promise<unknown> } }).claude;
+  if (!c?.use) return Promise.resolve(null);
+  return (samplePromise ??= c.use('sample').then((f) => (f as SampleFn) ?? null, () => null));
+}
+
+const PERMANENT = new Set(['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed']);
+
+function fillTpl(tpl: string) {
+  const ru = D().lang === 'ru';
+  return tpl
+    .replace(/Ниже могут быть образцы[\s\S]*?<\/samples>\n?/, '') // образцов партнёра в демо нет
+    .replace('{{style}}', ru ? styleRu : styleEn)
+    .replace('{{language}}', ru ? 'русском' : 'английском');
+}
+
+function pointLine(label: string, e: number) {
+  const ru = D().lang === 'ru';
+  const info = energy(e);
+  const l = D().lang;
+  return ru
+    ? `• ${label}: энергия ${e} (${info.name.ru}); в плюсе: ${info.plus.ru.join(', ')}; в минусе: ${info.minus.ru.join(', ')}`
+    : `• ${label}: energy ${e} (${info.name[l]}); at its best: ${info.plus.en.join(', ')}; at its worst: ${info.minus.en.join(', ')}`;
+}
+
+function aboutPerson(): string {
+  const l = D().lang;
+  const f = D().form;
+  const form = f ? UNLOCK_FORM.map((q) => (f[q.id] === undefined ? '' : `${q.title[l]} — ${q.options[l][f[q.id]]}`)).filter(Boolean).join('\n') : '';
+  const qs = questions(l);
+  const ans = Object.keys(D().answers).sort((a, b) => +a - +b).map((k) => {
+    const i = +k;
+    const a = D().answers[i];
+    const picked = a.selected.map((j) => qs[i].options[j]).filter(Boolean);
+    const top = (a.top ?? []).map((j) => qs[i].options[j]).filter(Boolean);
+    return `${i + 1}. ${qs[i].title}: ${picked.join('; ')}${a.own ? `; свой вариант: ${a.own}` : ''}${top.length ? ` (главное: ${top.join('; ')})` : ''}`;
+  }).join('\n');
+  return [form && `Что человек рассказал о себе:\n${form}`, ans && `Ответы на 9 вопросов:\n${ans}`].filter(Boolean).join('\n\n');
+}
+
+function blockPrompt(id: string): string {
+  const l = D().lang;
+  const def = BLOCKS.find((b) => b.id === id)!;
+  const birth = parseBirthDate(D().birthDate!);
+  const m = calcMatrix(birth);
+  let points = def.points.map((k) => pointLine(POINT_LABEL[k]?.[l] ?? k, m[k])).join('\n');
+  if (id === 'forecast') {
+    const age = ageOn(birth);
+    const p = periodForAge(m, age);
+    points = [`Возраст: ${age}`,
+      pointLine(`десятилетие с ${p.decade.age} лет`, p.decade.energy),
+      pointLine(`текущий период с ${p.current.age} лет`, p.current.energy),
+      pointLine(`следующий период с ${p.next.age} лет`, p.next.energy)].join('\n');
+  }
+  return [fillTpl(readingTpl), '---',
+    `Блок: ${def.title[l]}`, `Что человек должен получить: ${def.teaser[l]}`,
+    `Точки матрицы этого блока:\n${points}`, aboutPerson(),
+    'Начни сразу с текста разбора, без вступлений вроде «Вот разбор».'].filter(Boolean).join('\n\n');
+}
+
+function hash(s: string) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+async function stream(key: string, prompt: string, onText: (t: string) => void, fallback: () => string): Promise<string> {
+  const saved = D().texts[key];
+  if (saved) { onText(saved); return saved; }
+  const sample = await getSample();
+  if (!sample) { const t = fallback(); onText(t); return t; }
+  try {
+    const { text } = await sample(prompt, { onText: ({ text }) => onText(text) });
+    D().texts[key] = text;
+    save();
+    return text;
+  } catch (e) {
+    const code = (e as { code?: string }).code ?? '';
+    if (PERMANENT.has(code)) aiOff = true;
+    const ru = D().lang === 'ru';
+    const t = fallback() + '\n' + (ru ? 'Не получилось получить ответ Claude, поэтому показан примерный текст.' : 'Could not get an answer from Claude, so a sample text is shown.');
+    onText(t);
+    return t;
+  }
+}
+
+/** Блок разбора: текст пишется на глазах. */
+export function streamBlock(id: string, onText: (t: string) => void, fresh = false): Promise<string> {
+  const key = `${D().lang}:${D().birthDate}:${id}:${hash(aboutPerson())}`;
+  if (fresh) delete D().texts[key];
+  return stream(key, blockPrompt(id), onText, () => blockText(id));
+}
+
+/** Карта после 9 вопросов. */
+export function streamIkigai(onText: (t: string) => void): Promise<string> {
+  const l = D().lang;
+  const m = calcMatrix(D().birthDate!);
+  const keys: PointKey[] = ['A', 'B', 'B2', 'C', 'C2', 'money', 'D', 'E', 'personal'];
+  const prompt = [fillTpl(ikigaiTpl), '---',
+    `Ключевые точки матрицы:\n${keys.map((k) => pointLine(POINT_LABEL[k]?.[l] ?? k, m[k])).join('\n')}`,
+    aboutPerson(), 'Начни сразу с первого раздела.'].join('\n\n');
+  const key = `${l}:${D().birthDate}:ikigai:${hash(aboutPerson())}`;
+  return stream(key, prompt, onText, ikigaiText);
+}
+
+async function aiActionMap(): Promise<ActionMap | null> {
+  const sample = await getSample();
+  if (!sample || !D().birthDate) return null;
+  const l = D().lang;
+  const ikigai = Object.entries(D().texts).find(([k]) => k.startsWith(`${l}:${D().birthDate}:ikigai:`))?.[1] ?? '';
+  const prompt = [fillTpl(actionTpl), '---', ikigai ? `Карта человека:\n${ikigai}` : '', aboutPerson()].filter(Boolean).join('\n\n');
+  try {
+    const raw = await sample.json<ActionMap>(prompt);
+    const dirs = (raw?.directions ?? []).slice(0, 8);
+    if (!raw?.goal || dirs.length !== 8) return null;
+    return {
+      goal: String(raw.goal).slice(0, 300),
+      startDate: today(),
+      directions: dirs.map((d, i) => ({
+        id: `d${i + 1}`,
+        title: String(d.title ?? '').slice(0, 120) || `${i + 1}`,
+        actions: (d.actions ?? []).slice(0, 8).map((a, j) => ({
+          id: `d${i + 1}a${j + 1}`,
+          text: String(a.text ?? '').slice(0, 200),
+          kind: a.kind === 'task' ? 'task' as const : 'habit' as const,
+          ...(a.kind === 'task' ? {} : { perWeek: Math.min(7, Math.max(1, Number(a.perWeek) || 3)) }),
+        })).filter((a) => a.text),
+      })),
+    };
+  } catch (e) {
+    if (PERMANENT.has((e as { code?: string }).code ?? '')) aiOff = true;
+    return null;
+  }
+}
