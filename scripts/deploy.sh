@@ -7,6 +7,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CONF="$ROOT/wrangler.toml"
 W() { (cd "$ROOT/apps/server" && npx wrangler --config "$CONF" "$@"); }
+# токен спрашиваем скрыто и сразу кладём секретом в Cloudflare; в файлах и истории его нет
+ask_token() {
+  read -r -s -p "Вставь токен бота из ПОСЛЕДНЕГО сообщения @BotFather с токеном и нажми Enter: " TOKEN; echo
+  TOKEN="$(printf '%s' "$TOKEN" | tr -d '[:space:]')"
+  case "$TOKEN" in *:*) ;; *) echo "Это не похоже на токен бота"; exit 1 ;; esac
+  printf '%s' "$TOKEN" | W secret put BOT_TOKEN >/dev/null
+  unset TOKEN
+  sleep 8
+}
 cd "$ROOT"
 
 echo "1/6 Зависимости"
@@ -38,16 +47,19 @@ if ! grep -q "^WEBAPP_URL = \"$URL\"" "$CONF"; then
 fi
 
 echo "5/6 Токен бота"
-if ! W secret list 2>/dev/null | grep -q '"BOT_TOKEN"'; then
-  read -r -s -p "Вставь токен бота из @BotFather (сообщение «Done! Congratulations…») и нажми Enter: " TOKEN; echo
-  case "$TOKEN" in *:*) ;; *) echo "Это не похоже на токен бота"; exit 1 ;; esac
-  printf '%s' "$TOKEN" | W secret put BOT_TOKEN >/dev/null
-  unset TOKEN
-  sleep 5
-fi
+W secret list 2>/dev/null | grep -q '"BOT_TOKEN"' || ask_token
 
 echo "6/6 Привязка бота к приложению"
-curl -fsS "$URL/bot/setup"; echo
+# Telegram не принял токен (перевыпущен или вставлен не тот) — спросим заново
+for TRY in 1 2 3; do
+  RES="$(curl -sS "$URL/bot/setup" || true)"
+  case "$RES" in
+    *'"ok":true'*) echo "$RES"; break ;;
+    *404*|*401*|*bot_token_missing*) echo "Telegram не принял токен."; ask_token ;;
+    *) echo "$RES"; sleep 5 ;;
+  esac
+  [ "$TRY" = 3 ] && { echo "Бот не подключился — пришли эти строки в чат"; exit 1; }
+done
 echo "$URL" > "$ROOT/.deploy-url"
 # id базы и адрес приложения — в общий репозиторий, чтобы следующая выкладка с любого компьютера шла туда же
 if ! git diff --quiet -- wrangler.toml 2>/dev/null; then
