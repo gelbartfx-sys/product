@@ -92,16 +92,34 @@ button, .opt, .todo-row, [role='switch'] { touch-action: manipulation; user-sele
 .topbar .row { flex-wrap: nowrap; }
 .topbar .pill { white-space: nowrap; }
 
-/* переливающийся шар (как у поиска в V25) */
-.orb { position: relative; width: 18px; height: 18px; border-radius: 50%; flex: none;
-  background: conic-gradient(from 0deg, #ff5fa2, #ffb340, #30d158, #3b9cff, #8f5bff, #ff5fa2);
-  box-shadow: 0 0 14px rgba(143, 91, 255, .45); animation: spin 6s linear infinite; }
-.orb::after { content: ''; position: absolute; inset: 0; border-radius: 50%;
-  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 45%); }
-.orb.big { width: 44px; height: 44px; animation: spin 3s linear infinite, breathe 1.6s var(--ease) infinite alternate; }
-.orb.huge { width: 84px; height: 84px; box-shadow: 0 0 60px rgba(143, 91, 255, .5), 0 0 120px rgba(59, 156, 255, .25); }
-@keyframes spin { to { transform: rotate(360deg); } }
-@keyframes breathe { from { scale: .9; } to { scale: 1.06; } }
+/* помощник: стеклянная мордочка с живыми глазами */
+.buddy { position: relative; display: inline-block; flex: none; line-height: 0; }
+.buddy svg { width: 100%; height: 100%; overflow: visible; animation: b-float 3.4s ease-in-out infinite alternate; }
+.buddy.tap { cursor: pointer; }
+.b-rim { transform-box: fill-box; transform-origin: center; animation: b-glow 2.8s ease-in-out infinite alternate; }
+.b-eye { transform-box: fill-box; transform-origin: center; animation: b-blink 5.2s infinite; }
+.b-eye + .b-eye { animation-delay: .04s; }
+.b-follow { transform: translate(var(--lx, 0px), var(--ly, 0px)); transition: transform .28s var(--ease); }
+.b-look { animation: b-look 7s ease-in-out infinite; }
+.buddy.track .b-look { animation: none; }
+.b-open, .b-joy, .b-mouth { transition: opacity .25s var(--ease), transform .45s var(--spring); transform-box: fill-box; transform-origin: center; }
+.b-joy { opacity: 0; }
+.buddy.happy .b-open { opacity: 0; }
+.buddy.happy .b-joy { opacity: 1; }
+.buddy.happy .b-mouth { transform: scale(1.35, 1.6); }
+.buddy.happy svg { animation: b-hop .55s var(--spring) 2; }
+.buddy.think svg { animation-duration: 1.6s; }
+.buddy.think .b-look { animation: b-think 1.4s ease-in-out infinite alternate; }
+.buddy.think .b-mouth { transform: scale(.55, .5); }
+.hero-buddy { display: grid; place-items: center; padding: 10px 0 14px; }
+.hero-buddy { background: radial-gradient(closest-side, rgba(143, 91, 255, .22), transparent 70%) center / 220px 180px no-repeat; }
+@keyframes b-float { from { transform: translateY(2px); } to { transform: translateY(-3px); } }
+@keyframes b-glow { from { opacity: .82; } to { opacity: 1; } }
+@keyframes b-blink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(.08); } }
+@keyframes b-look { 0%, 18% { transform: translate(0, 0); } 26%, 44% { transform: translate(2.6px, -1px); } 52%, 70% { transform: translate(-2.6px, .6px); } 78%, 92% { transform: translate(0, 2px); } }
+@keyframes b-think { from { transform: translate(2.4px, -2.6px); } to { transform: translate(-1.2px, -2.6px); } }
+@keyframes b-hop { 0%, 100% { transform: translateY(0) scale(1); } 40% { transform: translateY(-8px) scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .buddy svg, .b-eye, .b-look, .b-rim { animation: none; } }
 
 /* ---------- движение ---------- */
 
@@ -221,7 +239,6 @@ legend { font-size: 13.5px; font-weight: 600; margin-bottom: 8px; color: var(--s
 
 .back { margin: 0 0 12px; }
 .spinner { display: flex; flex-direction: column; align-items: center; gap: 16px; color: var(--muted); padding: 60px 0; text-align: center; font-size: 14px; }
-.hero-orb { display: grid; place-items: center; padding: 18px 0 14px; }
 .consent { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 14px; font-size: 13px; color: var(--muted); }
 .toast { position: absolute; z-index: 6; left: 50%; bottom: 18px; translate: -50% 0; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 14px;
   font-size: 13.5px; background: rgba(26, 24, 29, .92); box-shadow: inset 0 0 0 1px var(--stroke), 0 12px 32px rgba(0, 0, 0, .4);

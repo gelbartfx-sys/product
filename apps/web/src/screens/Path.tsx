@@ -9,6 +9,7 @@ import { Choice, Count, Icon, ListenButton, Ring, Scale, Sheet, Spinner, StepBar
 import { Bars, Facts, Heat, Level3, Meter, Metric, Week7, WeekStrip } from '../viz';
 import { DEMO, haptic, tg } from '../tg';
 import { demoCreator } from '../demo';
+import { Buddy } from '../buddy';
 
 /*
  * «Мой путь» — один экран, который показывает текущий шаг:
@@ -68,7 +69,7 @@ export function Offer({ onStart }: { onStart: () => void }) {
   }
   return (
     <div key="offer" className="screen offer">
-      <div className="hero-orb tile-in" style={st(0)}><span className="orb huge" /></div>
+      <div className="hero-buddy tile-in" style={st(0)}><Buddy size={124} track tappable /></div>
       <h1 className="tile-in" style={st(1)}>{o.title}</h1>
       <p className="lead tile-in" style={st(2)}>{o.sub}</p>
       <div className="who">

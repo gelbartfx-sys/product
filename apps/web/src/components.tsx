@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useApp } from './ctx';
 import { haptic, tg } from './tg';
+import { Buddy } from './buddy';
 
 /** Порядковый номер для задержки входа плитки (tile-in). */
 export const st = (i: number, extra?: CSSProperties) => ({ '--i': i, ...extra }) as CSSProperties;
@@ -131,7 +132,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 export function Spinner({ label }: { label: string }) {
   return (
     <div className="spinner">
-      <span className="orb big" />
+      <Buddy size={72} mood="think" />
       {label && <span>{label}</span>}
     </div>
   );

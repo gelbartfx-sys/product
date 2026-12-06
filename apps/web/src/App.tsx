@@ -7,6 +7,7 @@ import { DICT } from './i18n';
 import { DEMO, firstName, haptic, openInvoice } from './tg';
 import { demoCreator, demoReset, demoSetCreator, demoShiftDays } from './demo';
 import { Spinner } from './components';
+import { Buddy } from './buddy';
 import { DirectionStep, GoalStep, Offer, PlanStep, ProfileStep, ResultStep, ReviewStep, TestsStep, TrackStep } from './screens/Path';
 
 /** Порядок шагов пути: по нему выбирается направление перехода. */
@@ -162,7 +163,7 @@ export function App() {
         <header className="topbar-wrap">
           <div className="topbar">
             <div className="brand">
-              <span className="orb" />
+              <Buddy size={24} />
               <span>{t.appName}</span>
             </div>
             <div className="row gap">
