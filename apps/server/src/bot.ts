@@ -1,6 +1,6 @@
 import { Bot, InlineKeyboard, webhookCallback } from 'grammy';
 import { normalizeLang, type Lang } from '@karta/core';
-import { config } from './config.js';
+import { config, webhookSecret } from './config.js';
 import { access, ensureUser, getJourney, getUser, lastCharge, recordPayment, saveJourney, track, updateUser } from './db.js';
 
 /**
@@ -152,9 +152,24 @@ export async function createInvoice(userId: number, lang: Lang, product: Product
   );
 }
 
-/** Workers: Telegram присылает обновления на /bot, подпись — в заголовке с WEBHOOK_SECRET. */
+/** Workers: Telegram присылает обновления на /bot, секрет — в заголовке (см. webhookSecret). */
 export function webhook(req: Request) {
-  return webhookCallback(getBot(), 'cloudflare-mod', { secretToken: config.webhookSecret || undefined })(req);
+  return webhookCallback(getBot(), 'cloudflare-mod', { secretToken: webhookSecret() })(req);
+}
+
+/**
+ * Подключить бота к этому адресу: вебхук с секретом, кнопка «Мой путь», команды.
+ * Токен сервер берёт из своего секрета — вызывать можно сколько угодно раз, ведёт всегда на этот же сервер.
+ */
+export async function connectBot(origin: string) {
+  const api = getBot().api;
+  const app = config.webAppUrl || origin;
+  await api.setWebhook(`${origin}/bot`, { secret_token: webhookSecret(), allowed_updates: ['message', 'pre_checkout_query'] });
+  await api.setChatMenuButton({ menu_button: { type: 'web_app', text: T.ru.menu, web_app: { url: app } } });
+  await api.setMyCommands([{ command: 'start', description: 'Открыть мой путь' }, { command: 'paysupport', description: 'Вопросы по оплате' }]);
+  await api.setMyCommands([{ command: 'start', description: 'Open my path' }, { command: 'paysupport', description: 'Payment questions' }], { language_code: 'en' });
+  const me = await api.getMe();
+  return { bot: me.username, webhook: `${origin}/bot`, app };
 }
 
 /** Node: бот опрашивает Telegram сам (long polling) — для запуска на своём компьютере или сервере. */

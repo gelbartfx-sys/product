@@ -3,18 +3,20 @@
 Одно приложение на Cloudflare: мини-приложение (статикой), API, вебхук бота и напоминания по расписанию.
 Код запуска — `apps/server/src/worker.ts`, настройки — `wrangler.toml`, схема базы — `apps/server/migrations/`.
 
-## Первый раз
+## Первый раз и каждое обновление — одна команда
 
-Команды wrangler выполняются из папки `apps/server` (там он установлен), сборка и выкладка — из корня проекта.
+```
+git clone https://github.com/gelbartfx-sys/product ~/iki && cd ~/iki && bash scripts/deploy.sh
+```
 
-1. Вход в Cloudflare: `npx wrangler login`.
-2. Создать базу: `npx wrangler d1 create iki`. Полученный `database_id` вписать в `wrangler.toml`.
-3. Накатить схему: `npx wrangler d1 migrations apply iki --remote --config ../../wrangler.toml`.
-4. Собрать и выложить (из корня): `npm run build && npm run deploy -w @karta/server`. Wrangler напечатает адрес вида `https://iki.<аккаунт>.workers.dev`.
-5. Вписать этот адрес в `WEBAPP_URL`, а имя бота без @ — в `BOT_USERNAME` (`wrangler.toml`, раздел `[vars]`). Выложить ещё раз: `npm run deploy -w @karta/server`.
-6. Подключить бота: из корня проекта запустить `bash scripts/telegram-setup.sh https://iki.<аккаунт>.workers.dev`.
-   Скрипт спросит токен из @BotFather, сохранит его секретом в Cloudflare, создаст секрет вебхука, привяжет вебхук и кнопку «Мой путь».
-7. Вход на сайте через Telegram: в @BotFather выполнить `/setdomain` и указать домен `iki.<аккаунт>.workers.dev`.
+Скрипт `scripts/deploy.sh` (дальше — просто `bash scripts/deploy.sh` в папке проекта):
+1. ставит зависимости и при необходимости открывает вход в Cloudflare (`wrangler login`, один раз);
+2. создаёт базу D1 `iki` (регион — Восточная Европа) и вписывает её id в `wrangler.toml`, накатывает схему;
+3. собирает приложение и выкладывает, вписывает адрес `https://iki.<аккаунт>.workers.dev` в `WEBAPP_URL`;
+4. один раз спрашивает токен бота из @BotFather (ввод не отображается, хранится только секретом в Cloudflare);
+5. привязывает бота к адресу через `GET /bot/setup`: вебхук с секретом (выводится из токена), кнопка «Мой путь», команды.
+
+Бот — `@iki_path_bot` (создан 06.12.2026). Вход на сайте через Telegram: в @BotFather `/setdomain` → домен `iki.<аккаунт>.workers.dev`.
 
 ## Голос Проводника (по желанию)
 
@@ -41,7 +43,7 @@
 
 ## Обновление
 
-Из корня: `npm run build && npm run deploy -w @karta/server`. Новая схема — новый файл `apps/server/migrations/000N_*.sql` и `npx wrangler d1 migrations apply iki --remote`.
+`bash scripts/deploy.sh` — то же самое, лишние шаги пропускаются. Новая схема — новый файл `apps/server/migrations/000N_*.sql`, скрипт накатит его сам.
 
 ## Локально
 

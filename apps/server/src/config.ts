@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /**
  * Настройки сервера из переменных окружения. Одинаково работает в Node (process.env)
  * и в Cloudflare Workers (переменные и секреты приходят в env каждого запроса — applyEnv).
@@ -17,7 +19,7 @@ function read(e: EnvLike) {
     botToken: str(e, 'BOT_TOKEN'),
     botUsername: str(e, 'BOT_USERNAME'),        // без @ — для входа на сайте через Telegram
     webAppUrl: str(e, 'WEBAPP_URL'),
-    webhookSecret: str(e, 'WEBHOOK_SECRET'),    // сверяется с заголовком Telegram на /bot
+    webhookSecret: str(e, 'WEBHOOK_SECRET'),    // сверяется с заголовком Telegram на /bot; пусто — выводится из токена
 
     anthropicKey: str(e, 'ANTHROPIC_API_KEY'),
     model: str(e, 'ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
@@ -43,4 +45,14 @@ export const config = read(typeof process !== 'undefined' ? process.env : {});
 /** Workers: переменные и секреты приходят в env, а не в process.env. */
 export function applyEnv(env: EnvLike) {
   Object.assign(config, read(env));
+}
+
+/**
+ * Секрет вебхука: Telegram присылает его в заголовке, по нему отличаем настоящие обновления от поддельных.
+ * Если отдельно не задан — выводится из токена бота: второй секрет хранить не нужно, а без токена его не узнать.
+ */
+export function webhookSecret() {
+  if (config.webhookSecret) return config.webhookSecret;
+  if (!config.botToken) return '';
+  return createHash('sha256').update(`iki-webhook:${config.botToken}`).digest('hex');
 }

@@ -12,3 +12,4 @@ content/private/
 .DS_Store
 .wrangler/
 .dev.vars
+.deploy-url

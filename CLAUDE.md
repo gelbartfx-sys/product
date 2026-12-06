@@ -8,7 +8,7 @@
 - `npm run typecheck` — типы во всех пакетах.
 - `npm run build` — сборка мини-приложения.
 - `DEV_AUTH=1 npm run dev:server` + `npm run dev:web` — локально в браузере, пользователь из `?dev=<id>`.
-- `npm run deploy -w @karta/server` — выкладка в Cloudflare (Workers + D1, бесплатно). Первый раз и бот — `docs/deploy.md`.
+- `bash scripts/deploy.sh` — выкладка в Cloudflare (Workers + D1, бесплатно), и первая, и обновления; бот `@iki_path_bot`. Подробно — `docs/deploy.md`.
 
 ## Где что
 

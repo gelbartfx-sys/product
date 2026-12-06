@@ -1,6 +1,6 @@
 # Cloudflare Workers + D1 — бесплатный хостинг мини-приложения и API.
-# Первый запуск — docs/deploy.md. Секреты (BOT_TOKEN, WEBHOOK_SECRET, AZURE_SPEECH_KEY, ANTHROPIC_API_KEY)
-# задаются командой `npx wrangler secret put <ИМЯ>`, в этом файле их нет.
+# Выкладка одной командой: bash scripts/deploy.sh (подробно — docs/deploy.md).
+# Секреты (BOT_TOKEN, по желанию AZURE_SPEECH_KEY, ANTHROPIC_API_KEY) задаются `npx wrangler secret put <ИМЯ>`, в этом файле их нет.
 name = "iki"
 main = "apps/server/src/worker.ts"
 compatibility_date = "2026-11-01"
@@ -11,7 +11,7 @@ compatibility_flags = ["nodejs_compat"]
 directory = "./apps/web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/bot", "/health"]
+run_worker_first = ["/api/*", "/bot", "/bot/*", "/health"]
 
 [[d1_databases]]
 binding = "DB"
@@ -28,8 +28,8 @@ binding = "AI"
 crons = ["*/15 * * * *"]
 
 [vars]
-WEBAPP_URL = "https://iki.example.workers.dev" # заменить на адрес воркера после первой выкладки
-BOT_USERNAME = ""                               # имя бота без @
+WEBAPP_URL = ""                # адрес приложения; scripts/deploy.sh впишет его после первой выкладки
+BOT_USERNAME = "iki_path_bot"  # имя бота без @ — для входа на сайте через Telegram
 COACH_MODEL = "@cf/qwen/qwen3-30b-a3b-fp8"
 COACH_DAILY_LIMIT = "30"
 AZURE_SPEECH_REGION = "westeurope"
