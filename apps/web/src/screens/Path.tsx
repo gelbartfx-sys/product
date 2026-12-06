@@ -753,7 +753,7 @@ export function PlanStep() {
   );
 }
 
-/* ---------- задача по касанию: зачем, как сделать по шагам, совет, Проводник ---------- */
+/* ---------- задача по касанию: зачем, как сделать по шагам, совет, Ики ---------- */
 
 interface Openable { id: string; text: string; done: boolean; guide: Guide; session: boolean; week: number }
 

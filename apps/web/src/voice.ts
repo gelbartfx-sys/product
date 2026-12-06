@@ -3,7 +3,7 @@ import { api } from './api';
 import { DEMO } from './tg';
 
 /*
- * Голос Проводника.
+ * Голос Ики.
  * Говорит: фразы озвучиваются по мере того, как приходит ответ — первая звучит, пока пишется вторая.
  *   Сервер (Azure, нейтральный синтезированный голос) → бесшовно через Web Audio, следующая фраза
  *   встаёт ровно в конец предыдущей. Нет голоса на сервере или кончился бесплатный лимит —
@@ -26,7 +26,7 @@ interface ClaudeDictation {
 }
 
 const uses = new Map<string, Promise<unknown>>();
-function claudeUse<T>(name: string): Promise<T | null> {
+export function claudeUse<T>(name: string): Promise<T | null> {
   const c = (window as unknown as { claude?: { use?: (n: string) => Promise<unknown> } }).claude;
   if (!DEMO || !c?.use) return Promise.resolve(null);
   if (!uses.has(name)) uses.set(name, c.use(name).catch(() => null));
@@ -83,8 +83,9 @@ const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined
 function deviceVoice(lang: Lang) {
   const all = synth?.getVoices() ?? [];
   const own = all.filter((v) => v.lang.toLowerCase().startsWith(lang));
-  // естественнее звучат «улучшенные» и сетевые голоса — берём их, если есть
-  return own.find((v) => /enhanced|premium|natural|neural|google|milena|samantha/i.test(v.name)) ?? own[0];
+  // Ики — «он»: сначала мужские голоса, затем «улучшенные» и сетевые, затем любой на этом языке
+  return own.find((v) => /yuri|dmitr|pavel|daniel|aaron|alex|guy|male/i.test(v.name) && !/female/i.test(v.name))
+    ?? own.find((v) => /enhanced|premium|natural|neural|google/i.test(v.name)) ?? own[0];
 }
 
 export const canSpeakOnDevice = () => !!synth && typeof SpeechSynthesisUtterance !== 'undefined';
@@ -102,8 +103,10 @@ export class Speaker {
   private claude: ClaudeTts | null = null;
   private state: SpeakState = 'idle';
 
-  constructor(private lang: Lang, serverVoice: boolean, private onState: (s: SpeakState) => void) {
+  /** ctx — общий звуковой контекст голосового разговора (уже разблокирован касанием). */
+  constructor(private lang: Lang, serverVoice: boolean, private onState: (s: SpeakState) => void, ctx?: AudioContext) {
     this.server = serverVoice && !DEMO;
+    if (ctx) this.ctx = ctx;
     void claudeUse<ClaudeTts>('tts').then((t) => {
       this.claude = t;
       t?.onState(({ state }) => this.set(state === 'idle' ? (this.pending ? 'speaking' : 'idle') : 'speaking'));
@@ -166,7 +169,11 @@ export class Speaker {
     const v = deviceVoice(this.lang);
     if (v) u.voice = v;
     u.rate = 1.02;
-    u.onend = u.onerror = () => this.done(gen);
+    // в некоторых встроенных браузерах голос «молчит» и не сообщает о конце — не зависаем
+    let over = false;
+    const finish = () => { if (over) return; over = true; clearTimeout(guard); this.done(gen); };
+    const guard = window.setTimeout(finish, 2500 + text.length * 90);
+    u.onend = u.onerror = finish;
     synth!.speak(u);
   }
 
@@ -180,6 +187,11 @@ export class Speaker {
     if (s === this.state) return;
     this.state = s;
     this.onState(s);
+  }
+
+  /** Голос идёт через Web Audio — эхо гасится, и человека можно слышать, пока Ики говорит. */
+  get webAudio() {
+    return this.server && !!this.ctx && !this.claude;
   }
 
   stop() {

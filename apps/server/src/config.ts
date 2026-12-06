@@ -24,7 +24,7 @@ function read(e: EnvLike) {
     anthropicKey: str(e, 'ANTHROPIC_API_KEY'),
     model: str(e, 'ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
     coachModel: str(e, 'COACH_MODEL', 'claude-haiku-5-5'), // быстрый ответ важнее для голоса
-    coachDailyLimit: num(e, 'COACH_DAILY_LIMIT', 30),       // сообщений Проводнику в день на человека
+    coachDailyLimit: num(e, 'COACH_DAILY_LIMIT', 30),       // сообщений Ики в день на человека
 
     // озвучка нейтральным синтезированным голосом (Azure Speech, бесплатный уровень F0)
     ttsKey: str(e, 'AZURE_SPEECH_KEY'),
@@ -33,7 +33,7 @@ function read(e: EnvLike) {
     // Цены в звёздах Telegram — гипотезы для теста, меняются без релиза
     priceGoal: num(e, 'PRICE_GOAL_STARS', 390),          // разово: одна цель и путь к ней (цикл 4 недели)
     priceMapMonth: num(e, 'PRICE_MAP_MONTH_STARS', 290),  // подписка: все следующие цели, каждые 30 дней
-    priceCoachMonth: num(e, 'PRICE_COACH_MONTH_STARS', 590), // подписка с Проводником: путь + ИИ, каждые 30 дней
+    priceCoachMonth: num(e, 'PRICE_COACH_MONTH_STARS', 590), // подписка с Ики: путь + ИИ, каждые 30 дней
 
     // Локальная разработка в обычном браузере без Telegram: заголовок "tma dev:<id>"
     devAuth: str(e, 'DEV_AUTH') === '1',

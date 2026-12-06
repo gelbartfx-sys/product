@@ -158,7 +158,7 @@ test('у каждой задачи есть руководство: шаги, с
   }
 });
 
-test('Проводник: досье без чисел расчёта, служебная память скрыта, роли по очереди', async () => {
+test('Ики: досье без чисел расчёта, служебная память скрыта, роли по очереди', async () => {
   const { dossier, visible, memoOf, addMemo, toMessages, coachGreeting } = await import('./index.js');
   const c = ctx({ paid: true });
   const d = run(run(run(run(untilResult(c), { type: 'resultSeen' }, c), { type: 'goal', level: 'light' }, c), { type: 'start' }, c), { type: 'check', id: 'w1t1', done: true }, c);

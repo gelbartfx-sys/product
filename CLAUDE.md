@@ -4,7 +4,7 @@
 
 ## Команды
 
-- `npm test` — тесты ядра (расчёт матрицы, вопросы, трекер, руководства задач, Проводник) и сервера (поток ответа, напоминания). Запускать перед каждым коммитом.
+- `npm test` — тесты ядра (расчёт матрицы, вопросы, трекер, руководства задач, Ики) и сервера (поток ответа, напоминания). Запускать перед каждым коммитом.
 - `npm run typecheck` — типы во всех пакетах.
 - `npm run build` — сборка мини-приложения.
 - `DEV_AUTH=1 npm run dev:server` + `npm run dev:web` — локально в браузере, пользователь из `?dev=<id>`.
@@ -16,7 +16,7 @@
 - Шаги пути, доступ и трекер — `packages/core/src/journey.ts`; экран — `apps/web/src/screens/Path.tsx`.
 - 9 вопросов — `packages/core/src/i18n/questions.<lang>.json` (одинаковое число вариантов во всех языках, это проверяет тест).
 - Тексты шагов (сильные стороны, инсайты, цели, недели) и руководства к задачам («как сделать», `GUIDES` + `TASK_KINDS`) — `packages/core/src/journeyText.ts`.
-- Проводник (ИИ-сопровождение, отдельный тариф `coach`): правила и досье — `packages/core/src/coach.ts` (общие для сервера и демо), запретные слова — только в `apps/server/src/coach.ts`; модели и распознавание — `apps/server/src/ai.ts` (Workers AI бесплатно, Claude по ключу); голос — `apps/server/src/tts.ts` (Azure F0) и `apps/web/src/voice.ts`; экран — `apps/web/src/screens/Coach.tsx`.
+- Ики (ИИ-сопровождение, отдельный тариф `coach`): правила и досье — `packages/core/src/coach.ts` (общие для сервера и демо), запретные слова — только в `apps/server/src/coach.ts`; модели и распознавание — `apps/server/src/ai.ts` (Workers AI бесплатно, Claude по ключу); голос — `apps/server/src/tts.ts` (Azure F0) и `apps/web/src/voice.ts`; голосовой разговор как звонок — `apps/web/src/call.ts` + `screens/Call.tsx`; экран — `apps/web/src/screens/Coach.tsx`.
 - Сервер: база через `db.ts` (запросы) + `sqlite.ts` (Node) / `d1.ts` (Cloudflare), схема — `apps/server/migrations/`; запуск — `index.ts` (Node) и `worker.ts` (Cloudflare); напоминания — `reminders.ts`, кнопка открывает задачу (`?open=task:<id>`).
 - Генерация разборов через Claude — `apps/server/src/generate.ts` (пока не подключена к пути), промпты и стиль — `content/`.
 - Оплата звёздами и бот — `apps/server/src/bot.ts`.

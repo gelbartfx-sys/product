@@ -2,14 +2,15 @@ import type { Lang } from '@karta/core';
 import { config } from './config.js';
 
 /**
- * Озвучка ответов Проводника нейтральным синтезированным голосом — Azure Speech.
+ * Озвучка ответов Ики нейтральным синтезированным голосом — Azure Speech.
  * Бесплатный уровень F0: 0,5 млн символов в месяц (≈1500 ответов); сверх лимита Azure отвечает ошибкой,
  * денег не списывает — тогда приложение говорит встроенным голосом телефона.
  * Голос партнёра не клонируем (CLAUDE.md, правило 3).
  */
 const VOICE: Record<Lang, [string, string]> = {
-  ru: ['ru-RU', 'ru-RU-SvetlanaNeural'],
-  en: ['en-US', 'en-US-JennyNeural'],
+  // Ики — «он»: мужские нейтральные голоса
+  ru: ['ru-RU', 'ru-RU-DmitryNeural'],
+  en: ['en-US', 'en-US-GuyNeural'],
 };
 
 export const ttsReady = () => !!(config.ttsKey && config.ttsRegion);

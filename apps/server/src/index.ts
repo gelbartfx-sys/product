@@ -16,7 +16,7 @@ import { dbPath, migrationsDir, webDist } from './paths.js';
 useSql(nodeSqlite(dbPath, migrationsDir));
 
 const app = new Hono();
-app.use('*', compress()); // gzip для JS/CSS и ответов API (поток Проводника не сжимается — он не в списке типов)
+app.use('*', compress()); // gzip для JS/CSS и ответов API (поток Ики не сжимается — он не в списке типов)
 app.get('/health', (c) => c.json({ ok: true }));
 app.route('/api', publicApi);
 app.route('/api', api);

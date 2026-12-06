@@ -38,7 +38,7 @@ export function reminderFor(u: UserRow, today: string) {
       text = ru ? `Шаг к цели «${info.goal}» на сегодня: ${task}, ${min}. Внутри — как сделать по шагам.` : `Today's step toward "${info.goal}": ${task.replace(/[«»]/g, '"')}, ${min}. Inside: how to do it step by step.`;
     }
     kb.webApp(ru ? 'Открыть задачу' : 'Open the task', webAppUrl({ open: `task:${info.first.id}` }));
-    if (acc.coach) kb.row().webApp(ru ? 'Спросить Проводника' : 'Ask my guide', webAppUrl({ open: 'coach' }));
+    if (acc.coach) kb.row().webApp(ru ? 'Спросить Ики' : 'Ask Iki', webAppUrl({ open: 'coach' }));
   } else {
     return null;
   }

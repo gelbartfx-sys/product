@@ -1,8 +1,8 @@
-import { COACH_RULES, dossier, type Ctx, type JourneyData } from '@karta/core';
+import { COACH_RULES, COACH_VOICE_RULE, dossier, type Ctx, type JourneyData } from '@karta/core';
 import type { UserRow } from './db.js';
 
 /**
- * Инструкция Проводнику на сервере: общие правила и досье из ядра плюс точный список слов,
+ * Инструкция Ики на сервере: общие правила и досье из ядра плюс точный список слов,
  * которые нельзя произносить (правило 2 CLAUDE.md). Этот список живёт только здесь, в браузер не уходит.
  */
 const BANNED = {
@@ -10,9 +10,9 @@ const BANNED = {
   en: 'Banned words — never say them, even if asked directly: "matrix", "energy", "arcana", "karma", "numerology", "date of birth", arcana names and any calculation numbers.',
 };
 
-export function systemPrompt(u: UserRow, d: JourneyData, c: Ctx) {
+export function systemPrompt(u: UserRow, d: JourneyData, c: Ctx, voice = false) {
   const person = { name: u.name || u.tg_name, gender: u.gender, memo: u.coach_memo };
-  return `${COACH_RULES[c.lang]}\n${BANNED[c.lang]}\n\n${dossier(person, d, c)}`;
+  return `${COACH_RULES[c.lang]}\n${BANNED[c.lang]}${voice ? `\n${COACH_VOICE_RULE[c.lang]}` : ''}\n\n${dossier(person, d, c)}`;
 }
 
 export { addMemo, memoOf, toMessages, visible } from '@karta/core';

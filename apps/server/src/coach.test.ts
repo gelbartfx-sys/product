@@ -1,4 +1,4 @@
-// Сквозная проверка сервера без сети: поток ответа Проводника (формат Workers AI), память, досье, напоминание.
+// Сквозная проверка сервера без сети: поток ответа Ики (формат Workers AI), память, досье, напоминание.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -16,7 +16,7 @@ applyEnv({ DEV_AUTH: '1', WEBAPP_URL: 'https://iki.test/', COACH_MODEL: '@cf/qwe
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iki-'));
 useSql(nodeSqlite(path.join(dir, 't.db'), new URL('../migrations', import.meta.url).pathname));
 
-test('Проводник отвечает потоком, прячет служебное, запоминает; напоминание открывает задачу', async () => {
+test('Ики отвечает потоком, прячет служебное, запоминает; напоминание открывает задачу', async () => {
   const today = new Date().toISOString().slice(0, 10);
   const c = { birthDate: '1990-05-17', lang: 'ru' as const, paid: true, today };
   const run = (d: JourneyData, a: JourneyAction) => { const r = apply(d, a, c); if ('error' in r) throw new Error(r.error); return r.data; };

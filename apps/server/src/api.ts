@@ -77,7 +77,7 @@ function state(u: UserRow, date?: string | null) {
     price: config.priceMapMonth,
     priceGoal: config.priceGoal,
     priceCoach: config.priceCoachMonth,
-    // что умеет Проводник на этом сервере: писать ответы, говорить голосом, слушать голос
+    // что умеет Ики на этом сервере: писать ответы, говорить голосом, слушать голос
     caps: { chat: chatReady(), voice: ttsReady(), listen: sttReady() },
     langs: LANGS,
     journey: view(getJourney(u), ctxOf(u, date)),
@@ -182,9 +182,9 @@ api.post('/event', async (c) => {
   return c.json({ ok: true });
 });
 
-/* ---------- Проводник ---------- */
+/* ---------- Ики ---------- */
 
-/** Переписка и то, что Проводник запомнил. Видно и удаляется самим человеком. */
+/** Переписка и то, что Ики запомнил. Видно и удаляется самим человеком. */
 api.get('/coach', async (c) => {
   const u = c.get('user');
   return c.json({
@@ -196,14 +196,15 @@ api.get('/coach', async (c) => {
 });
 
 /**
- * Сообщение Проводнику. Ответ идёт потоком строк JSON: {"t":"кусок текста"} … {"done":true}.
+ * Сообщение Ики. Ответ идёт потоком строк JSON: {"t":"кусок текста"} … {"done":true}.
  * Экран печатает текст сразу и начинает озвучку с первой готовой фразы.
  */
 api.post('/coach', async (c) => {
   const u = c.get('user');
   if (!access(u).coach) return c.json({ error: 'locked' }, 402);
   if (!chatReady()) return c.json({ error: 'coach_disabled' }, 503);
-  const { text, date } = await c.req.json<{ text?: string; date?: string }>().catch(() => ({ text: undefined, date: undefined }));
+  // voice — голосовой разговор: ответ короче и разговорнее
+  const { text, date, voice } = await c.req.json<{ text?: string; date?: string; voice?: boolean }>().catch(() => ({ text: undefined, date: undefined, voice: false }));
   const msg = typeof text === 'string' ? text.trim().slice(0, 1000) : '';
   if (!msg) return c.json({ error: 'empty' }, 400);
   if ((await coachCountToday(u.id)) >= config.coachDailyLimit) return c.json({ error: 'limit' }, 429);
@@ -219,7 +220,7 @@ api.post('/coach', async (c) => {
     let all = '';
     let sent = 0;
     try {
-      for await (const piece of chat(systemPrompt(u, d, ctx), toMessages(history, msg))) {
+      for await (const piece of chat(systemPrompt(u, d, ctx, !!voice), toMessages(history, msg), voice ? 260 : 450)) {
         all += piece;
         const vis = visible(all);
         if (vis.length > sent) {
@@ -240,7 +241,7 @@ api.post('/coach', async (c) => {
   });
 });
 
-/** Забыть переписку и память Проводника. */
+/** Забыть переписку и память Ики. */
 api.delete('/coach', async (c) => {
   await clearCoach(c.get('user').id);
   return c.json({ ok: true });

@@ -3,7 +3,7 @@ import type { Lang } from '@karta/core';
 import { config } from './config.js';
 
 /**
- * Модели для Проводника.
+ * Модели для Ики.
  * По умолчанию — Workers AI: бесплатные 10 000 «нейронов» в день на аккаунт.
  *   Qwen3-30B-A3B — самая экономная из сильных (≈25 нейронов на ответ, это ~400 ответов в день)
  *   и быстрая: активны 3 млрд параметров из 30. Распознавание голоса — Whisper large v3 turbo (≈8 нейронов за 10 секунд речи).
@@ -95,6 +95,7 @@ export async function transcribe(audio: ArrayBuffer, lang: Lang): Promise<string
     audio: Buffer.from(audio).toString('base64'),
     language: lang,
     vad_filter: true,
+    initial_prompt: lang === 'ru' ? 'Ики, ' : 'Iki, ', // имя проводника — чтобы распознавалось как имя
   })) as { text?: string };
   return (r.text ?? '').trim();
 }

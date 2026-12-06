@@ -48,7 +48,7 @@ export function App() {
   const [state, setRaw] = useState<State | null>(null);
   const [failed, setFailed] = useState(false);
   const [needLogin, setNeedLogin] = useState(false);
-  // Проводник открыт поверх пути; prefill — готовый вопрос (например, о задаче)
+  // Ики открыт поверх пути; prefill — готовый вопрос (например, о задаче)
   const [coach, setCoach] = useState<{ prefill?: string } | null>(() => (takeLink('coach') !== null ? {} : null));
   const [offer, setOffer] = useState(true);
   const [held, setHeld] = useState<Stage | null>(null);

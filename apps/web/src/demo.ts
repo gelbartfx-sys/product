@@ -2,13 +2,13 @@
  * Демо без сервера: тот же путь (ядро journey.ts), но данные лежат в браузере.
  * Нужно, чтобы потрогать приложение по ссылке без бота. Оплата проходит сразу.
  * Режим «Создатель» открывает сопровождение без оплаты.
- * Проводник в демо отвечает через Claude (возможность артефакта «sample») с тем же досье и правилами, что на сервере.
+ * Ики в демо отвечает через Claude (возможность артефакта «sample») с тем же досье и правилами, что на сервере.
  */
 import {
-  COACH_RULES, addMemo, apply, dossier, emptyJourney, memoOf, parseBirthDate, toMessages, view, visible,
+  COACH_RULES, COACH_VOICE_RULE, addMemo, apply, dossier, emptyJourney, memoOf, parseBirthDate, toMessages, view, visible,
   type JourneyAction, type JourneyData, type Lang,
 } from '@karta/core';
-import type { Account, AccountInput, CoachMessage, Product, State } from './api';
+import type { Account, AccountInput, CoachMessage, CoachOpts, Product, State } from './api';
 
 interface Db {
   lang: Lang;
@@ -19,7 +19,7 @@ interface Db {
   account: Account;
   creator: boolean;
   journey: JourneyData;
-  coach: boolean;          // версия с Проводником
+  coach: boolean;          // версия с Ики
   coachLog: CoachMessage[];
   coachMemo: string | null;
 }
@@ -164,7 +164,7 @@ export const demoApi = {
 };
 
 interface Sample {
-  (input: { role: 'user' | 'assistant'; content: string }[], o?: { onText?: (u: { text: string }) => void }): Promise<{ text: string }>;
+  (input: { role: 'user' | 'assistant'; content: string }[], o?: { onText?: (u: { text: string }) => void; signal?: AbortSignal; cache?: boolean; modelTier?: 'quick' | 'default' }): Promise<{ text: string }>;
 }
 let samplePromise: Promise<Sample | null> | null = null;
 function getSample(): Promise<Sample | null> {
@@ -173,14 +173,14 @@ function getSample(): Promise<Sample | null> {
   return (samplePromise ??= c.use('sample').then((x) => (x as Sample) ?? null, () => null));
 }
 
-/** Ответ Проводника в демо: та же инструкция и досье, что на сервере; текст приходит по мере появления. */
-async function coachSend(text: string, onText: (delta: string) => void): Promise<{ memo: boolean }> {
+/** Ответ Ики в демо: та же инструкция и досье, что на сервере; текст приходит по мере появления. */
+async function coachSend(text: string, onText: (delta: string) => void, opts: CoachOpts = {}): Promise<{ memo: boolean }> {
   const d = D();
   const c = ctx();
   const person = { name: d.account.name || d.account.tgName, gender: d.account.gender, memo: d.coachMemo };
   const intro = d.lang === 'ru' ? 'Хорошо, я на связи.' : 'Got it, I\'m here.';
   const msgs = [
-    { role: 'user' as const, content: `${COACH_RULES[d.lang]}\n\n${dossier(person, d.journey, c)}` },
+    { role: 'user' as const, content: `${COACH_RULES[d.lang]}${opts.voice ? `\n${COACH_VOICE_RULE[d.lang]}` : ''}\n\n${dossier(person, d.journey, c)}` },
     { role: 'assistant' as const, content: intro },
     ...toMessages(d.coachLog.slice(-16), text),
   ];
@@ -193,7 +193,8 @@ async function coachSend(text: string, onText: (delta: string) => void): Promise
   };
   const sample = await getSample();
   if (sample) {
-    const r = await sample(msgs, { onText: ({ text: whole }) => emit(whole) });
+    // голосом важна скорость ответа — быстрая модель; в переписке — обычная
+    const r = await sample(msgs, { onText: ({ text: whole }) => emit(whole), signal: opts.signal, cache: false, modelTier: opts.voice ? 'quick' : 'default' });
     emit(r.text);
   } else {
     // без Claude (локальная демо-сборка) — короткий ответ по досье, печатается по словам

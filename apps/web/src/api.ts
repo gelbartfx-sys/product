@@ -59,8 +59,8 @@ export interface State {
   };
   price: number;      // подписка, звёзд в месяц
   priceGoal: number;  // одна цель, звёзд разово
-  priceCoach: number; // подписка с Проводником, звёзд в месяц
-  /** Что умеет Проводник на этом сервере: писать ответы, говорить голосом, слушать голос. */
+  priceCoach: number; // подписка с Ики, звёзд в месяц
+  /** Что умеет Ики на этом сервере: писать ответы, говорить голосом, слушать голос. */
   caps: { chat: boolean; voice: boolean; listen: boolean };
   journey: JourneyView;
 }
@@ -70,12 +70,15 @@ export type Product = 'goal' | 'map' | 'coach';
 export interface CoachMessage { role: 'user' | 'assistant'; text: string; created_at?: string }
 export interface CoachState { messages: CoachMessage[]; memo: string | null; used: number; limit: number }
 
-/** Ответ Проводника потоком строк JSON: кусочки текста приходят сразу, озвучка начинается с первой фразы. */
-async function coachSend(text: string, onText: (delta: string) => void): Promise<{ memo: boolean }> {
+/** Ответ Ики потоком строк JSON: кусочки текста приходят сразу, озвучка начинается с первой фразы. */
+export interface CoachOpts { voice?: boolean; signal?: AbortSignal }
+
+async function coachSend(text: string, onText: (delta: string) => void, opts: CoachOpts = {}): Promise<{ memo: boolean }> {
   const res = await fetch(`${BASE}/api/coach`, {
     method: 'POST',
     headers: { authorization: authHeader(), 'content-type': 'application/json' },
-    body: JSON.stringify({ text, date: localDate() }),
+    body: JSON.stringify({ text, date: localDate(), voice: !!opts.voice }),
+    signal: opts.signal,
   });
   if (!res.ok || !res.body) await parse(res);
   const reader = res.body!.getReader();

@@ -4,18 +4,18 @@ import { view, type Ctx, type JourneyData, type JourneyView } from './journey.js
 
 export type CoachRole = 'user' | 'assistant';
 export interface CoachMsg { role: CoachRole; content: string }
-/** Кто человек для Проводника: имя, обращение и то, что он запомнил из разговоров. */
+/** Кто человек для Ики: имя, обращение и то, что он запомнил из разговоров. */
 export interface CoachPerson { name?: string | null; gender?: string | null; memo?: string | null }
 
 /**
- * Проводник — ИИ-сопровождение по треку. Знает досье человека (профиль, ответы, сильные стороны,
+ * Ики — ИИ-сопровождение по треку. Знает досье человека (профиль, ответы, сильные стороны,
  * цель, план, отметки, самочувствие) и то, что запомнил из разговоров. Ответы озвучиваются,
  * поэтому пишет коротко, разговорно, без списков и разметки.
  * Одно и то же на сервере и в демо. Система расчёта остаётся за кадром (правило 2 CLAUDE.md);
  * точный список запретных слов сервер добавляет сам — в браузерную сборку он не попадает.
  */
 export const COACH_RULES: Record<Lang, string> = {
-  ru: `Ты — Проводник в приложении «Карта потенциала». Ты ведёшь человека по его личному треку: цель → план на 4 недели → задачи на каждый день. Ниже — его досье: опирайся на него, а не на общие советы.
+  ru: `Тебя зовут Ики. Ты — ИИ-проводник в приложении «Карта потенциала» и ведёшь человека по его личному треку: цель → план на 4 недели → задачи на каждый день. К тебе обращаются по имени — «Ики»; распознавание речи может записать имя иначе («Ике», «Икки», «Эки») — это всё ты. О себе говоришь в мужском роде. Ниже — досье человека: опирайся на него, а не на общие советы.
 
 Как ты говоришь:
 - Тепло, просто и по-человечески, на «ты». Ответ будет озвучен голосом, поэтому пиши разговорно: без списков, заголовков, звёздочек, эмодзи и ссылок.
@@ -33,7 +33,7 @@ export const COACH_RULES: Record<Lang, string> = {
 - Если человек пишет о мыслях о смерти, о самоповреждении или о том, что ему угрожает опасность, — отложи трек, ответь бережно и предложи прямо сейчас связаться с близким человеком, местной линией психологической помощи или экстренной службой 112.
 
 Память: если человек рассказал о себе что-то, что пригодится в следующих разговорах (обстоятельство, препятствие, предпочтение, договорённость), допиши в самом конце ответа отдельной строкой <memo>одна короткая фраза</memo>. Не записывай здоровье, деньги, политику, религию и другие чувствительные сведения. Если запоминать нечего — ничего не дописывай.`,
-  en: `You are the Guide in the "Potential Map" app. You lead the person along their personal track: goal → 4-week plan → tasks for each day. Their profile is below: rely on it, not on generic advice.
+  en: `Your name is Iki. You are the AI guide in the "Potential Map" app and lead the person along their personal track: goal → 4-week plan → tasks for each day. People call you by name, "Iki"; speech recognition may spell it differently ("Icky", "Eeky") — that is still you. Their profile is below: rely on it, not on generic advice.
 
 How you speak:
 - Warm, simple and human. Your answer will be read aloud, so write conversationally: no lists, headings, asterisks, emoji or links.
@@ -154,26 +154,39 @@ export function memoOf(all: string) {
   return all.match(/<memo>([\s\S]*?)(<\/memo>|$)/)?.[1]?.trim().slice(0, 200) || null;
 }
 
-/** Память Проводника: последние записи, не длиннее 1500 символов. */
+/** Память Ики: последние записи, не длиннее 1500 символов. */
 export function addMemo(prev: string | null, memo: string, today: string) {
   const lines = [...(prev ? prev.split('\n') : []), `${today}: ${memo}`];
   while (lines.join('\n').length > 1500) lines.shift();
   return lines.join('\n');
 }
 
-/** Первое сообщение Проводника — без обращения к модели: он уже знает цель и задачу на сегодня. */
+/** Первое сообщение Ики — без обращения к модели: он уже знает цель и задачу на сегодня. */
 export function coachGreeting(v: JourneyView, lang: Lang, name?: string | null): string {
   const hi = lang === 'ru' ? `Привет${name ? `, ${name}` : ''}!` : `Hi${name ? `, ${name}` : ''}!`;
   if ('plan' in v && v.plan) {
     const task = v.plan.today.find((x) => !x.done);
     if (lang === 'ru') {
-      return `${hi} Я рядом на всём пути к цели «${v.plan.goal}». ${task ? `Сегодня у тебя: «${task.text}». ` : 'На сегодня всё сделано — отличный день. '}Спроси, с чего начать, или расскажи, что мешает, — разберём вместе.`;
+      return `${hi} Я Ики, буду рядом на всём пути к цели «${v.plan.goal}». ${task ? `Сегодня у тебя: «${task.text}». ` : 'На сегодня всё сделано — отличный день. '}Спроси, с чего начать, или расскажи, что мешает, — разберём вместе.`;
     }
-    return `${hi} I'm with you all the way to "${v.plan.goal}". ${task ? `Today you have: "${task.text}". ` : 'Everything for today is done — great day. '}Ask where to start or tell me what's in the way, and we'll work it out together.`;
+    return `${hi} I'm Iki, and I'm with you all the way to "${v.plan.goal}". ${task ? `Today you have: "${task.text}". ` : 'Everything for today is done — great day. '}Ask where to start or tell me what's in the way, and we'll work it out together.`;
   }
   return lang === 'ru'
-    ? `${hi} Я помогу выбрать цель и собрать план под твой ритм. Расскажи, что для тебя сейчас самое важное?`
-    : `${hi} I'll help you choose a goal and build a plan around your rhythm. What matters most to you right now?`;
+    ? `${hi} Я Ики. Помогу выбрать цель и собрать план под твой ритм. Расскажи, что для тебя сейчас самое важное?`
+    : `${hi} I'm Iki. I'll help you choose a goal and build a plan around your rhythm. What matters most to you right now?`;
+}
+
+/** Голосовой разговор: короче и разговорнее, как в звонке. */
+export const COACH_VOICE_RULE: Record<Lang, string> = {
+  ru: 'Сейчас живой голосовой разговор, как звонок. Отвечай одним-тремя короткими предложениями, как в беседе, без перечислений. Если не до конца понял вопрос — коротко переспроси. Речь человека распознана автоматически: если фраза выглядит странно, исходи из смысла.',
+  en: 'This is a live voice conversation, like a call. Answer in one to three short sentences, conversationally, no lists. If the question is unclear, briefly ask back. The speech was transcribed automatically: if a phrase looks odd, go by its meaning.',
+};
+
+/** Первая фраза голосового разговора — короткая: человек сразу понимает, что его слушают. */
+export function voiceGreeting(v: JourneyView, lang: Lang, name?: string | null): string {
+  const task = 'plan' in v && v.plan ? v.plan.today.find((x) => !x.done)?.text : undefined;
+  if (lang === 'ru') return `Привет${name ? `, ${name}` : ''}! Это Ики, я слушаю. ${task ? `Сегодня у тебя «${task}». С чего начнём?` : 'Расскажи, с чем помочь?'}`;
+  return `Hi${name ? `, ${name}` : ''}! It's Iki, I'm listening. ${task ? `Today you have "${task}". Where shall we start?` : 'What can I help with?'}`;
 }
 
 /** Быстрые вопросы под полем ввода. */

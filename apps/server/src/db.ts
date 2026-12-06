@@ -76,7 +76,7 @@ export function access(u: UserRow): Access & { coach: boolean } {
   return {
     formDone: !!u.form_done,
     ikigaiPaid: !!u.ikigai_paid,
-    // Проводник включает и сам путь: тариф с ИИ — это подписка на путь плюс сопровождение
+    // Ики включает и сам путь: тариф с ИИ — это подписка на путь плюс сопровождение
     mapActive: active(u.sub_until) || coach,
     coach,
   };
@@ -117,7 +117,7 @@ export function recordPayment(chargeId: string, userId: number, product: string,
   return db().run('INSERT OR IGNORE INTO payments (charge_id, user_id, product, stars) VALUES (?, ?, ?, ?)', chargeId, userId, product, stars);
 }
 
-/** Последняя оплата подписки — чтобы при переходе на Проводника не списывать старую подписку дважды. */
+/** Последняя оплата подписки — чтобы при переходе на Ики не списывать старую подписку дважды. */
 export async function lastCharge(userId: number, product: string) {
   return (await db().first<{ charge_id: string }>('SELECT charge_id FROM payments WHERE user_id = ? AND product = ? ORDER BY created_at DESC LIMIT 1', userId, product))?.charge_id;
 }
@@ -132,7 +132,7 @@ export function remindable() {
   return db().all<UserRow>('SELECT * FROM users WHERE plan_active = 1 AND remind_hour >= 0');
 }
 
-/* ---------- Проводник ---------- */
+/* ---------- Ики ---------- */
 
 export interface CoachMessage { role: 'user' | 'assistant'; text: string; created_at: string }
 
@@ -145,13 +145,13 @@ export function addCoachMessage(userId: number, role: CoachMessage['role'], text
   return db().run('INSERT INTO coach_messages (user_id, role, text) VALUES (?, ?, ?)', userId, role, text);
 }
 
-/** Сколько человек написал Проводнику с начала суток (UTC) — для дневного лимита. */
+/** Сколько человек написал Ики с начала суток (UTC) — для дневного лимита. */
 export async function coachCountToday(userId: number) {
   const r = await db().first<{ n: number }>("SELECT COUNT(*) AS n FROM coach_messages WHERE user_id = ? AND role = 'user' AND created_at >= date('now')", userId);
   return r?.n ?? 0;
 }
 
-/** Забыть переписку и всё, что Проводник запомнил. */
+/** Забыть переписку и всё, что Ики запомнил. */
 export async function clearCoach(userId: number) {
   await db().run('DELETE FROM coach_messages WHERE user_id = ?', userId);
   await updateUser(userId, { coach_memo: null });

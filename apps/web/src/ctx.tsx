@@ -12,7 +12,7 @@ export interface AppCtx {
   /** Действие на пути: сразу перерисовывает экран следующего шага. */
   act: (a: JourneyAction) => Promise<boolean>;
   buy: (product: Product) => Promise<boolean>;
-  /** Открыть Проводника; prefill — готовый вопрос в поле ввода (например, о задаче). */
+  /** Открыть Ики; prefill — готовый вопрос в поле ввода (например, о задаче). */
   openCoach: (prefill?: string) => void;
   /** Открыть меню или его раздел. */
   openMenu: (section?: MenuSection) => void;

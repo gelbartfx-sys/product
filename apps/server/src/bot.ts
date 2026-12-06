@@ -5,7 +5,7 @@ import { access, ensureUser, getJourney, getUser, lastCharge, recordPayment, sav
 
 /**
  * goal — разово одна цель и путь к ней; map — подписка на все следующие цели;
- * coach — подписка на путь вместе с Проводником (ИИ, который ведёт по треку и отвечает голосом).
+ * coach — подписка на путь вместе с Ики (ИИ, который ведёт по треку и отвечает голосом).
  */
 export type Product = 'goal' | 'map' | 'coach';
 export const PRODUCTS: Product[] = ['goal', 'map', 'coach'];
@@ -19,14 +19,14 @@ const T = {
     paid: {
       goal: 'Цель оплачена. Возвращайся в приложение: выберем цель и соберём план под твой ритм.',
       map: 'Подписка оформлена. Возвращайся в приложение: поставим цель и соберём план под твой ритм.',
-      coach: 'Проводник подключён. Он уже знает твой путь — открой приложение и напиши ему или спроси голосом.',
+      coach: 'Ики подключён. Он уже знает твой путь — открой приложение и напиши ему или поговори с ним голосом.',
     },
     support: 'По вопросам оплаты напиши сюда в ответ — мы ответим в течение суток. Возврат звёзд возможен, если план ещё не был собран.',
-    title: { goal: 'Одна цель и путь к ней', map: 'Подписка: путь от цели к цели', coach: 'Путь с Проводником' },
+    title: { goal: 'Одна цель и путь к ней', map: 'Подписка: путь от цели к цели', coach: 'Путь с Ики' },
     desc: {
       goal: 'Измеримая цель, план на 4 недели под твой ритм, трекер и итог «было → стало». Оплата один раз',
       map: 'Все цели подряд: план, трекер, подстройка нагрузки и следующая цель после итога. Продлевается каждые 30 дней, отменить можно в любой момент',
-      coach: 'Всё из подписки и Проводник: отвечает голосом, помнит твой путь и помогает с каждой задачей. Продлевается каждые 30 дней, отменить можно в любой момент',
+      coach: 'Всё из подписки и Ики — ИИ-проводник: отвечает голосом, помнит твой путь и помогает с каждой задачей. Продлевается каждые 30 дней, отменить можно в любой момент',
     },
   },
   en: {
@@ -37,14 +37,14 @@ const T = {
     paid: {
       goal: 'Goal paid. Back to the app: let\'s choose your goal and build a plan around your rhythm.',
       map: 'Subscription active. Back to the app: let\'s set your goal and build a plan around your rhythm.',
-      coach: 'Your guide is on. It already knows your path: open the app and write to it or ask by voice.',
+      coach: 'Iki is on. He already knows your path: open the app and write to him or talk to him by voice.',
     },
     support: 'For payment questions, reply here and we will answer within a day. Stars can be refunded if the plan has not been built yet.',
-    title: { goal: 'One goal and the path to it', map: 'Subscription: goal after goal', coach: 'The path with a guide' },
+    title: { goal: 'One goal and the path to it', map: 'Subscription: goal after goal', coach: 'The path with Iki' },
     desc: {
       goal: 'A measurable goal, a 4-week plan around your rhythm, a tracker and a before → after review. Paid once',
       map: 'Every goal in a row: plan, tracker, load adjustment and the next goal after each review. Renews every 30 days, cancel anytime',
-      coach: 'Everything in the subscription plus a guide that answers by voice, remembers your path and helps with every task. Renews every 30 days, cancel anytime',
+      coach: 'Everything in the subscription plus Iki, an AI guide that answers by voice, remembers your path and helps with every task. Renews every 30 days, cancel anytime',
     },
   },
 } satisfies Record<Lang, unknown>;
@@ -123,7 +123,7 @@ function register(b: Bot) {
         ? new Date(sp.subscription_expiration_date * 1000)
         : new Date(Date.now() + 30 * 24 * 3600 * 1000)).toISOString();
       await updateUser(u, p === 'map' ? { sub_until: until } : { coach_until: until });
-      // перешёл на Проводника — старая подписка не продлевается: Проводник уже включает путь
+      // перешёл на Ики — старая подписка не продлевается: Ики уже включает путь
       if (p === 'coach' && row && row.sub_until && new Date(row.sub_until).getTime() > Date.now()) {
         const charge = await lastCharge(u, 'map');
         if (charge) await ctx.api.editUserStarSubscription(u, charge, true).catch(() => undefined);

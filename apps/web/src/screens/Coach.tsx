@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { COACH_SUGGESTIONS, coachGreeting } from '@karta/core';
+import { COACH_SUGGESTIONS, coachGreeting, voiceGreeting } from '@karta/core';
 import { api, type CoachMessage } from '../api';
 import { useApp } from '../ctx';
 import { Count, Icon, Sheet, st } from '../components';
 import { Buddy } from '../buddy';
 import { DEMO, haptic, tg } from '../tg';
 import { canSpeakOnDevice, listener, Phrases, Speaker, type Listener } from '../voice';
+import { createCall, type Call } from '../call';
+import { CallView } from './Call';
 
 /*
- * Проводник — ИИ-сопровождение по треку. Знает цель, план, задачи на сегодня, отметки и самочувствие,
+ * Ики — ИИ-сопровождение по треку. Знает цель, план, задачи на сегодня, отметки и самочувствие,
  * помнит важное из разговоров. Ответ печатается по мере появления и сразу звучит — с первой фразы.
- * Без версии с Проводником — экран, который продаёт её (AIDA): не один на один с задачей.
+ * Без версии с Ики — экран, который продаёт её (AIDA): не один на один с задачей.
  */
 
 const VOICE_KEY = 'iki-voice';
@@ -77,6 +79,7 @@ function Chat({ prefill }: { prefill?: string }) {
   const [mic, setMic] = useState<Listener | null>(null);
   const [listening, setListening] = useState(false);
   const [memory, setMemory] = useState(false);
+  const [call, setCall] = useState<Call | null>(null);
   const end = useRef<HTMLDivElement>(null);
   // озвучку могут выключить посреди ответа — фразы проверяют актуальное значение
   const voiceRef = useRef(voice);
@@ -85,13 +88,30 @@ function Chat({ prefill }: { prefill?: string }) {
   const canVoice = (state.caps.voice && !DEMO) || DEMO || canSpeakOnDevice();
 
   useEffect(() => () => speaker.stop(), [speaker]);
+  useEffect(() => () => call?.end(), [call]);
   useEffect(() => {
     api.coach().then((r) => { setMsgs(r.messages); setInfo(r); }).catch(() => setInfo({ memo: null, used: 0, limit: 30 }));
     void listener(lang, state.caps.listen).then(setMic);
   }, [lang, state.caps.listen]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [msgs, busy]);
 
-  const greeting = coachGreeting(state.journey, lang, state.user.account.name || state.user.account.tgName);
+  const name = state.user.account.name || state.user.account.tgName;
+  const greeting = coachGreeting(state.journey, lang, name);
+  // голосовой разговор: в демо — диктовка Claude, в приложении — микрофон и распознавание на сервере
+  const canCall = DEMO || (state.caps.listen && !!navigator.mediaDevices?.getUserMedia);
+  const startCall = () => {
+    // звук и микрофон включаются только из касания — поэтому разговор стартует прямо здесь
+    haptic();
+    speaker.stop();
+    const c2 = createCall(lang, state.caps);
+    void c2.start(voiceGreeting(state.journey, lang, name));
+    setCall(c2);
+  };
+  const endCall = () => {
+    call?.end();
+    setCall(null);
+    api.coach().then((r) => { setMsgs(r.messages); setInfo(r); }).catch(() => undefined);
+  };
   const left = info ? Math.max(0, info.limit - info.used) : null;
 
   const send = async (raw: string) => {
@@ -166,6 +186,7 @@ function Chat({ prefill }: { prefill?: string }) {
   const mood = busy && !msgs[msgs.length - 1]?.text ? 'think' : speaking ? 'talk' : 'idle';
   const last = msgs[msgs.length - 1];
 
+  if (call) return <CallView call={call} onEnd={endCall} />;
   if (memory) {
     return <Memory memo={info?.memo ?? null} onBack={() => setMemory(false)} onForget={async () => {
       await api.coachClear().catch(() => undefined);
@@ -188,6 +209,7 @@ function Chat({ prefill }: { prefill?: string }) {
             <Icon name={voice ? 'volume' : 'mute'} size={18} />
           </button>
         )}
+        {canCall && <button className="icon-btn on" aria-label={t.call.start} onClick={startCall}><Icon name="phone" size={18} /></button>}
         <button className="icon-btn" aria-label={c.memory} onClick={() => { haptic(); setMemory(true); }}><Icon name="book" size={18} /></button>
       </header>
 
@@ -201,6 +223,12 @@ function Chat({ prefill }: { prefill?: string }) {
         ))}
       </div>
 
+      {canCall && !busy && msgs.length === 0 && (
+        <button className="call-cta tile-in" style={st(2)} onClick={startCall}>
+          <span className="round-btn" aria-hidden><Icon name="phone" size={20} /></span>
+          <span className="ce-body"><b>{t.call.start}</b><span>{t.call.startSub}</span></span>
+        </button>
+      )}
       {!busy && (msgs.length === 0 || last?.role === 'assistant') && (
         <div className="chips">
           {COACH_SUGGESTIONS[lang].map((s, n) => (
