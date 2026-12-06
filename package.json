@@ -1,0 +1,25 @@
+{
+  "name": "karta-potenciala",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "npm run test -w @karta/core",
+    "typecheck": "npm run typecheck -w @karta/core && npm run typecheck -w @karta/server && npm run typecheck -w @karta/web",
+    "build": "npm run build -w @karta/web",
+    "dev:web": "npm run dev -w @karta/web",
+    "dev:server": "npm run dev -w @karta/server",
+    "start": "npm run start -w @karta/server"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

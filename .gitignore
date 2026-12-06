@@ -1,0 +1,11 @@
+node_modules/
+dist/
+data/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.local
+# материалы партнёра и личные данные
+content/private/
+.DS_Store
