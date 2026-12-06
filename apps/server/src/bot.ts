@@ -88,6 +88,9 @@ function register(b: Bot) {
 
   b.command('paysupport', (ctx) => ctx.reply(T[normalizeLang(ctx.from?.language_code)].support));
 
+  // свой Telegram ID — для поддержки и для доступа тестировщиков (FREE_ACCESS_IDS)
+  b.command('id', (ctx) => ctx.reply(normalizeLang(ctx.from?.language_code) === 'ru' ? `Твой Telegram ID: ${ctx.from?.id}` : `Your Telegram ID: ${ctx.from?.id}`));
+
   // номер, которым человек поделился кнопкой из приложения: принимаем только свой собственный контакт
   b.on('message:contact', async (ctx) => {
     const ct = ctx.message.contact;

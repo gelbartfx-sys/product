@@ -61,3 +61,14 @@ test('Ики отвечает потоком, прячет служебное, �
   assert.match(btn.web_app!.url, /open=task%3Aw1/);
   assert.match(JSON.stringify(r.kb.inline_keyboard[1]), /open=coach/);
 });
+
+test('доступ для проверки: по Telegram ID или @имени из FREE_ACCESS_IDS, без оплаты', async () => {
+  const { access } = await import('./db.js');
+  applyEnv({ FREE_ACCESS_IDS: '@Tester, 42' });
+  const base = { sub_until: null, coach_until: null, form_done: 0, ikigai_paid: 0 } as unknown as Parameters<typeof access>[0];
+  assert.equal(access({ ...base, id: 42, tg_username: null }).coach, true);
+  assert.equal(access({ ...base, id: 7, tg_username: 'tester' }).mapActive, true);
+  assert.equal(access({ ...base, id: 7, tg_username: 'other' }).coach, false);
+  applyEnv({});
+  assert.equal(access({ ...base, id: 42, tg_username: null }).coach, false);
+});

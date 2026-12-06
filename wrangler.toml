@@ -32,6 +32,7 @@ WEBAPP_URL = "https://iki.animio-vn.workers.dev"                # адрес п�
 BOT_USERNAME = "iki_path_bot"  # имя бота без @ — для входа на сайте через Telegram
 COACH_MODEL = "@cf/qwen/qwen3-30b-a3b-fp8"
 COACH_DAILY_LIMIT = "30"
+FREE_ACCESS_IDS = "@bezoplatny"   # Telegram ID или @имя через запятую — полный доступ без оплаты для проверки (свой ID: команда /id у бота)
 AZURE_SPEECH_REGION = "westeurope"
 PRICE_GOAL_STARS = "390"
 PRICE_MAP_MONTH_STARS = "290"

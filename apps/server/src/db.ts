@@ -1,4 +1,5 @@
 import { emptyJourney, type Access, type Answer, type JourneyData, type Lang } from '@karta/core';
+import { freeAccess } from './config.js';
 
 /**
  * Хранилище. Запросы одни и те же, а база подставляется при запуске:
@@ -72,7 +73,8 @@ export async function updateUser(id: number, patch: Partial<Pick<UserRow, Updata
 const active = (until: string | null) => !!until && new Date(until).getTime() > Date.now();
 
 export function access(u: UserRow): Access & { coach: boolean } {
-  const coach = active(u.coach_until);
+  // владелец и тестировщики (FREE_ACCESS_IDS) видят всё без оплаты
+  const coach = freeAccess(u) || active(u.coach_until);
   return {
     formDone: !!u.form_done,
     ikigaiPaid: !!u.ikigai_paid,

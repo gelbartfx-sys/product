@@ -37,6 +37,8 @@ function read(e: EnvLike) {
 
     // Локальная разработка в обычном браузере без Telegram: заголовок "tma dev:<id>"
     devAuth: str(e, 'DEV_AUTH') === '1',
+    // Telegram ID или @имя через запятую: полный доступ без оплаты — для проверки (владелец, тестировщики). Свой ID — команда /id у бота
+    freeAccessIds: str(e, 'FREE_ACCESS_IDS'),
   };
 }
 
@@ -45,6 +47,13 @@ export const config = read(typeof process !== 'undefined' ? process.env : {});
 /** Workers: переменные и секреты приходят в env, а не в process.env. */
 export function applyEnv(env: EnvLike) {
   Object.assign(config, read(env));
+}
+
+/** Полный доступ без оплаты — для владельца и тестировщиков (FREE_ACCESS_IDS: Telegram ID или @имя через запятую). */
+export function freeAccess(u: { id: number; tg_username?: string | null }) {
+  if (!config.freeAccessIds) return false;
+  const name = u.tg_username?.toLowerCase();
+  return config.freeAccessIds.split(/[\s,]+/).filter(Boolean).some((x) => x === String(u.id) || (!!name && x.replace(/^@/, '').toLowerCase() === name));
 }
 
 /**
