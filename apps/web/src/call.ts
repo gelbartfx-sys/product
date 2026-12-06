@@ -14,7 +14,8 @@ import { Phrases, Speaker, claudeUse } from './voice';
  */
 
 export type CallState = 'connecting' | 'listening' | 'hearing' | 'thinking' | 'speaking' | 'paused' | 'ended';
-export type CallError = 'mic' | 'limit' | 'disabled' | 'failed';
+// audio — звук не включился (браузер не дал запустить его без касания); silent — микрофон отдаёт тишину
+export type CallError = 'mic' | 'audio' | 'silent' | 'limit' | 'disabled' | 'failed';
 
 export interface CallEvents {
   state?: (s: CallState) => void;
@@ -92,6 +93,9 @@ class VoiceCall extends Base implements Call {
   private streamDone = true;
   private speaking = false;
   private silent = false;       // голос Ики выключен — только текст
+  private frames = 0;           // кадров с микрофона с начала разговора
+  private peak = 0;             // самая громкая точка за первые секунды — понять, слышит ли микрофон хоть что-то
+  private watch: ReturnType<typeof setTimeout>[] = [];
 
   constructor(private lang: Lang, private serverVoice: boolean) { super(); }
 
@@ -112,6 +116,8 @@ class VoiceCall extends Base implements Call {
       return;
     }
     if (this.state === 'ended') { this.release(); return; }
+    // после окна разрешения звук мог остаться на паузе (WebView Telegram, Safari) — просим ещё раз
+    await this.ctx.resume().catch(() => undefined);
     const src = this.ctx.createMediaStreamSource(this.stream);
     this.proc = this.ctx.createScriptProcessor(2048, 1, 1);
     this.frameMs = (2048 / this.ctx.sampleRate) * 1000;
@@ -121,6 +127,9 @@ class VoiceCall extends Base implements Call {
     };
     src.connect(this.proc);
     this.proc.connect(this.ctx.destination);
+    // проверка связи: кадры не идут — звук на паузе; идут, но тишина — микрофон не отдаёт звук
+    this.watch.push(setTimeout(() => { if (!this.frames && this.state !== 'ended') this.emit('error', 'audio'); }, 2500));
+    this.watch.push(setTimeout(() => { if (this.frames && this.peak < 0.0008 && this.state !== 'ended') this.emit('error', 'silent'); }, 6000));
     // экран не гаснет, пока идёт разговор (где браузер это умеет)
     void (navigator as unknown as { wakeLock?: { request(t: string): Promise<{ release(): Promise<void> }> } })
       .wakeLock?.request('screen').then((w) => { this.wake = w; }).catch(() => undefined);
@@ -139,6 +148,8 @@ class VoiceCall extends Base implements Call {
     let sum = 0;
     for (let i = 0; i < x.length; i++) sum += x[i] * x[i];
     const rms = Math.sqrt(sum / x.length);
+    this.frames++;
+    if (rms > this.peak) this.peak = rms;
     this.emit('level', this.muted ? 0 : Math.min(1, Math.max(0, (rms - this.floor) / 0.1)));
     if (this.muted) return;
 
@@ -239,8 +250,15 @@ class VoiceCall extends Base implements Call {
     this.asked = '';
   }
 
+  /**
+   * Касание знака: включить звук, если браузер его придержал; перебить Ики;
+   * а если голос не распознаётся сам — начать и закончить реплику вручную.
+   */
   tap() {
+    if (this.ctx?.state === 'suspended') void this.ctx.resume();
     if (this.state === 'speaking' || this.state === 'thinking') { this.interrupt(false); this.set('listening'); }
+    else if (this.state === 'listening' && !this.muted) { this.above = 3; this.begin(); this.voiced = Math.ceil(MIN_SPEECH_MS / this.frameMs); }
+    else if (this.state === 'hearing') void this.finish();
   }
 
   speakerOn(on: boolean) {
@@ -256,6 +274,7 @@ class VoiceCall extends Base implements Call {
   }
 
   private release() {
+    this.watch.forEach(clearTimeout);
     this.proc?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());
     void this.ctx?.close().catch(() => undefined);

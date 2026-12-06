@@ -356,6 +356,8 @@ const ru = {
     speakerOn: 'Включить голос Ики',
     voiceMode: 'Голосовой режим',
     errMic: 'Нет доступа к микрофону. Разреши микрофон для Telegram или браузера — или напиши текстом.',
+    errAudio: 'Звук не включился. Коснись знака — и говори; коснись ещё раз, когда договоришь.',
+    errSilent: 'Микрофон ничего не слышит. Проверь, что Telegram разрешён микрофон в настройках телефона или компьютера, — или напиши текстом.',
   },
   transfer: {
     pill: '→ В приложение',
@@ -798,6 +800,8 @@ const en: Dict = {
     speakerOn: 'Unmute Iki\'s voice',
     voiceMode: 'Voice mode',
     errMic: 'No microphone access. Allow the microphone for Telegram or the browser — or type instead.',
+    errAudio: 'Sound did not start. Tap the sign and speak; tap again when you are done.',
+    errSilent: 'The microphone hears nothing. Check that Telegram is allowed to use the microphone in your phone or computer settings — or type instead.',
   },
   transfer: {
     pill: '→ To the app',

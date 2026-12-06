@@ -22,7 +22,7 @@ export function CallView({ call, onEnd, onText }: { call: Call; onEnd: () => voi
   const orb = useRef<HTMLButtonElement>(null);
 
   useEffect(() => call.on({
-    state: setSt,
+    state: (s) => { setSt(s); if (s === 'hearing' || s === 'thinking') setErr(''); },
     // громкость — прямо в transform знака, без перерисовки экрана
     level: (v) => orb.current?.style.setProperty('--lvl', v.toFixed(3)),
     user: (x) => { setYou(x); setReply(''); },
@@ -30,7 +30,7 @@ export function CallView({ call, onEnd, onText }: { call: Call; onEnd: () => voi
     memo: () => notify(t.coach.remembered),
     error: (e: CallError) => {
       haptic('error');
-      setErr(e === 'mic' ? c.errMic : e === 'limit' ? t.coach.limit : e === 'disabled' ? t.coach.disabled : t.coach.failed);
+      setErr(e === 'mic' ? c.errMic : e === 'audio' ? c.errAudio : e === 'silent' ? c.errSilent : e === 'limit' ? t.coach.limit : e === 'disabled' ? t.coach.disabled : t.coach.failed);
     },
   }), [call, c, t, notify]);
 
