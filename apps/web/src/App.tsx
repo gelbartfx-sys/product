@@ -5,7 +5,7 @@ import { api, ApiError, type Product, type State } from './api';
 import { Ctx, scrollTop, type AppCtx, type MenuSection } from './ctx';
 import { DICT } from './i18n';
 import { DEMO, firstName, haptic, openInvoice, tg } from './tg';
-import { demoCreator, demoReset, demoSetCreator, demoShiftDays } from './demo';
+import { demoCreator, demoFill, demoReset, demoSetCreator, demoShiftDays } from './demo';
 import { Icon, Spinner } from './components';
 import { Buddy } from './buddy';
 import { DirectionStep, GoalStep, Offer, PlanStep, ProfileStep, RenewStep, ResultStep, ReviewStep, TestsStep, TrackStep } from './screens/Path';
@@ -214,6 +214,9 @@ export function App() {
                 {demoCreator() ? (ru ? '✦ Создатель' : '✦ Creator') : (ru ? 'Клиент' : 'Client')}
               </button>
               <button className="pill" onClick={() => { setOffer(true); setMenu(null); void demo(demoReset, -1); }}>{ru ? 'Сброс' : 'Reset'}</button>
+              {(showOffer || stage === 'profile' || stage === 'tests') && (
+                <button className="pill" onClick={() => { setOffer(false); void demo(demoFill); }}>{t.demoFill}</button>
+              )}
               {(stage === 'track' || stage === 'review') && (
                 <button className="pill" onClick={() => demo(() => demoShiftDays(7))}>{t.demoShift}</button>
               )}

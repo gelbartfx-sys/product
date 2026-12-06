@@ -76,6 +76,22 @@ export const demoCreator = () => D().creator;
 export function demoSetCreator(on: boolean) { D().creator = on; save(); }
 export function demoReset() { _db = fresh(); save(); }
 
+/**
+ * Только для демо: заполнить профиль и все 9 ответов тестовыми значениями — чтобы при проверке
+ * не проходить тесты заново. Дата рождения синтетическая. Уже данные ответы не трогает.
+ */
+export function demoFill() {
+  const d = D();
+  if (!d.birthDate) d.birthDate = '1990-05-17';
+  const c = ctx();
+  let j = d.journey;
+  const step = (a: JourneyAction) => { const r = apply(j, a, c); if (!('error' in r)) j = r.data; };
+  if (!j.profile) step({ type: 'profile', profile: { situation: 0, sphere: 0, minutes: 20, days: 5, mood: 6 } });
+  for (let q = 0; q < 9; q++) if (!j.answers[q]) step({ type: 'answer', q, answer: { selected: [0, 2], top: [0] } });
+  d.journey = j;
+  save();
+}
+
 /** Только для демо: перемотать план на неделю вперёд, чтобы посмотреть недельную отметку и итог. */
 export function demoShiftDays(days: number) {
   const p = D().journey.plan;
