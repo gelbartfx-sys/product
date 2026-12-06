@@ -2,18 +2,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, K, type BlockInfo } from '../api';
 import { useWarm } from '../cache';
 import { useApp } from '../ctx';
-import { energy } from '@karta/core';
 import {
-  BLOCK_RUNE, ErrorBox, Gauge, ListenButton, MatrixChart, Motes, NextCard, Paywall, Reading, Rune, RuneRing, Sheet, Spinner, st,
+  BLOCK_ICON, ErrorBox, Gauge, Icon, ListenButton, NextCard, Paywall, Reading, Ring, Sheet, Spinner, st,
 } from '../components';
 import { markRead, nextStep, readSet, type Step } from '../journey';
 import { DEMO, haptic, share } from '../tg';
 import { streamBlock } from '../demo';
 
 /**
- * Вкладка «Матрица» — путь, а не простыня: обзор показывает схему, одну фразу о человеке
- * и ОДИН следующий шаг. Всё остальное открывается отдельными экранами, и каждый
- * заканчивается карточкой следующего шага.
+ * «Разбор»: разделы о человеке. Наверху — ясность о себе и ОДИН следующий шаг,
+ * ниже — разделы по ступеням. Каждый раздел открывается отдельным экраном
+ * и заканчивается карточкой следующего шага.
  */
 type Open =
   | { type: 'block'; id: string }
@@ -22,7 +21,7 @@ type Open =
   | { type: 'unlocked'; before: number }
   | null;
 
-export function MatrixScreen() {
+export function ReadingScreen() {
   const { state, t, go } = useApp();
   const [open, setOpen] = useState<Open>(null);
   const [, bump] = useState(0);
@@ -30,12 +29,12 @@ export function MatrixScreen() {
   const blocks = state.blocks ?? [];
   const opened = blocks.filter((b) => b.unlocked).length;
 
-  /** Перейти к шагу: блок, анкета, оплата — экраном поверх; вопросы и «Сегодня» — вкладкой. */
   const follow = useCallback((s: Step) => {
     if (s.kind === 'block') setOpen({ type: 'block', id: s.block.id });
     else if (s.kind === 'form') setOpen({ type: 'form' });
-    else if (s.kind === 'buy') setOpen({ type: 'buy', product: s.product });
-    else if (s.kind === 'quiz') go('ikigai');
+    else if (s.kind === 'buy' && s.product === 'ikigai') setOpen({ type: 'buy', product: 'ikigai' });
+    else if (s.kind === 'buy') go('plan');
+    else if (s.kind === 'quiz') go('path');
     else go('today');
     document.getElementById('scroller')?.scrollTo({ top: 0 });
   }, [go]);
@@ -48,65 +47,72 @@ export function MatrixScreen() {
   if (open?.type === 'buy') {
     return (
       <Sheet title="" onClose={close}>
-        <Paywall product={open.product} onPaid={() => setOpen(open.product === 'ikigai' ? { type: 'unlocked', before: opened } : null)} />
+        <Paywall product={open.product} onPaid={() => setOpen({ type: 'unlocked', before: opened })} />
       </Sheet>
     );
   }
   if (open?.type === 'unlocked') return <UnlockedSheet before={open.before} onClose={close} onNext={follow} />;
 
-  const m = state.matrix!;
   const read = readSet();
-  const free = new Set(blocks.filter((b) => b.tier === 'free').flatMap((b) => b.energies.map((e) => e.key)));
-  const lang = state.user.lang;
+  const readCount = blocks.filter((b) => read.has(b.id)).length;
+  const clarity = blocks.length ? Math.round((readCount / blocks.length) * 100) : 0;
   const step = nextStep(state);
   const tap = (b: BlockInfo) => {
     haptic();
     if (b.unlocked) setOpen({ type: 'block', id: b.id });
     else follow(b.tier === 'form' ? { kind: 'form' } : { kind: 'buy', product: 'ikigai' });
   };
+  const groups: [string, BlockInfo[]][] = [
+    [t.reading.groups.free, blocks.filter((b) => b.tier === 'free')],
+    [t.reading.groups.form, blocks.filter((b) => b.tier === 'form')],
+    [t.reading.groups.full, blocks.filter((b) => b.tier === 'ikigai')],
+  ];
+  let i = 3;
 
   return (
     <div className="screen">
-      <section className="tile hero tile-in" style={st(0)}>
-        <div className="chart-wrap">
-          <RuneRing />
-          <Motes />
-          <MatrixChart m={m} highlight={free} />
-        </div>
-        <div className="hero-cap">
-          <h2>{t.overview.title}</h2>
-          <p className="muted-strong">{t.overview.insight(energy(m.A).name[lang], energy(m.money).name[lang])}</p>
+      <header className="home-head tile-in" style={st(0)}>
+        <h1>{t.reading.title}</h1>
+        <p className="muted-strong">{t.reading.lead}</p>
+      </header>
+
+      <section className="tile clarity tile-in" style={st(1)}>
+        <Ring pct={clarity} size={56} />
+        <div>
+          <span className="m-label">{t.reading.clarity}</span>
+          <span className="clarity-num">{clarity}%</span>
+          <span className="muted">{t.reading.count(readCount, blocks.length)}</span>
         </div>
       </section>
 
-      <NextCard step={step} onGo={() => follow(step)} i={1} />
+      <NextCard step={step} onGo={() => follow(step)} i={2} />
 
-      <section className="tile list tile-in" style={st(2)}>
-        <div className="list-head">
-          <span>{t.overview.blocks}</span>
-          <span className="muted">{t.overview.count(opened, blocks.length)}</span>
-        </div>
-        {blocks.map((b, i) => (
-          <button key={b.id} className={b.unlocked ? 'row-item rise' : 'row-item locked rise'} style={st(i + 3)} onClick={() => tap(b)}>
-            <span className="rune-badge"><Rune name={BLOCK_RUNE[b.id]} size={15} /></span>
-            <span className="row-title">{b.title}</span>
-            {read.has(b.id) ? <span className="row-done" aria-label={t.overview.read}>✓</span>
-              : b.unlocked ? <span className="go" aria-hidden>›</span> : <span className="lock" aria-hidden>🔒</span>}
-          </button>
-        ))}
-      </section>
+      {groups.map(([label, list]) => (
+        <section key={label} className="tile list tile-in" style={st(i++)}>
+          <div className="list-head"><span>{label}</span></div>
+          {list.map((b) => (
+            <button key={b.id} className={b.unlocked ? 'row-item' : 'row-item locked'} onClick={() => tap(b)}>
+              <span className="ico-badge"><Icon name={BLOCK_ICON[b.id]} size={16} /></span>
+              <span className="row-body">
+                <span className="row-title">{b.title}</span>
+                <span className="row-sub">{b.teaser}</span>
+              </span>
+              {read.has(b.id) ? <span className="row-done"><Icon name="check" size={16} /></span>
+                : b.unlocked ? <span className="go" aria-hidden>›</span> : <span className="lock"><Icon name="lock" size={15} /></span>}
+            </button>
+          ))}
+        </section>
+      ))}
 
-      {state.tail && <p className="note center">{t.matrix.tail}: {state.tail.join('-')}</p>}
       <button className="btn ghost wide" onClick={() => share(t.onboarding.title)}>{t.share}</button>
     </div>
   );
 }
 
-/* ---------- экран блока: текст, «Прослушать», в конце — следующий шаг ---------- */
+/* ---------- экран раздела: текст, «Прослушать», в конце — следующий шаг ---------- */
 
 function BlockSheet({ block, onClose, onNext }: { block: BlockInfo; onClose: () => void; onNext: (s: Step) => void }) {
   const { t, state } = useApp();
-  const ru = state.user.lang === 'ru';
   const [live, setLive] = useState('');
   const [done, setDone] = useState(false);
   const [round, setRound] = useState(0);
@@ -128,16 +134,16 @@ function BlockSheet({ block, onClose, onNext }: { block: BlockInfo; onClose: () 
   return (
     <Sheet title={block.title} onClose={onClose}>
       <div className="chips rise" style={st(1)}>
-        <span className="rune-badge"><Rune name={BLOCK_RUNE[block.id]} size={15} /></span>
-        {block.energies.map((e) => <span key={e.key} className="chip"><b>{e.id}</b> {e.name}</span>)}
+        <span className="ico-badge"><Icon name={BLOCK_ICON[block.id]} size={16} /></span>
+        {block.qualities.map((q) => <span key={q} className="chip">{q}</span>)}
       </div>
       {text && <ListenButton text={text} ready={finished} />}
       {!DEMO && warmText.failed ? <ErrorBox onRetry={warmText.reload} />
         : text ? <div className="tile"><Reading text={text} /></div>
-        : <Spinner label={DEMO ? (ru ? 'Claude пишет твой разбор…' : 'Claude is writing your reading…') : t.matrix.loading} />}
+        : <Spinner label={DEMO ? t.reading.writing : t.matrix.loading} />}
       {finished && <NextCard step={next} onGo={() => onNext(next)} />}
       {DEMO && done && (
-        <button className="btn ghost wide" onClick={() => { haptic(); setRound(round + 1); }}>{ru ? 'Написать заново' : 'Write again'}</button>
+        <button className="btn ghost wide" onClick={() => { haptic(); setRound(round + 1); }}>{t.reading.again}</button>
       )}
     </Sheet>
   );
@@ -185,7 +191,7 @@ function FormSheet({ onClose, onDone }: { onClose: () => void; onDone: () => voi
   );
 }
 
-/* ---------- «Открыто ещё N»: дуга дорастает, новые руны вспыхивают ---------- */
+/* ---------- «Открыто ещё N»: дуга дорастает, новые разделы вспыхивают ---------- */
 
 function UnlockedSheet({ before, onClose, onNext }: { before: number; onClose: () => void; onNext: (s: Step) => void }) {
   const { t, state } = useApp();
@@ -197,12 +203,15 @@ function UnlockedSheet({ before, onClose, onNext }: { before: number; onClose: (
     <Sheet title="" onClose={onClose}>
       <div className="unlock-hero tile-in" style={st(0)}>
         <Gauge part={now} total={blocks.length} label={now === blocks.length ? t.unlocked.all.toUpperCase() : t.matrix.gauge}
-          sub={t.overview.count(now, blocks.length)} />
+          sub={`${now} / ${blocks.length}`} />
         <h2>{now === blocks.length ? t.unlocked.all : t.unlocked.more(now - before)}</h2>
         <p className="muted-strong">{t.unlocked.lead}</p>
-        <div className="fresh-runes">
+        <div className="fresh">
           {fresh.map((b, i) => (
-            <span key={b.id} className="rune-badge big pop-in" style={st(i + 2)}><Rune name={BLOCK_RUNE[b.id]} size={20} /></span>
+            <span key={b.id} className="fresh-item pop-in" style={st(i + 2)}>
+              <span className="ico-badge big"><Icon name={BLOCK_ICON[b.id]} size={20} /></span>
+              <span className="fresh-title">{b.title}</span>
+            </span>
           ))}
         </div>
       </div>

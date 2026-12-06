@@ -9,27 +9,27 @@ export type Product = 'ikigai' | 'map';
 
 const T = {
   ru: {
-    hello: 'Узнай, в чём твой потенциал. Введи дату рождения и получи первую часть разбора бесплатно: визитную карточку и денежный канал.',
-    open: 'Открыть карту потенциала',
+    hello: 'Узнай, в чём ты сильнее, чем думаешь. Укажи дату рождения — и бесплатно получишь свой профиль: как тебя видят и где твои деньги.',
+    open: 'Открыть мой профиль',
     menu: 'Карта',
     paid: { ikigai: 'Оплата прошла. Открывай приложение: 9 вопросов уже ждут.', map: 'Подписка активна. Карта на 90 дней и трекер открыты.' },
     support: 'По вопросам оплаты напиши сюда в ответ — мы ответим в течение суток. Возврат звёзд возможен, если разбор ещё не был сформирован.',
     title: { ikigai: 'Твоё дело: 9 вопросов и карта', map: 'Карта на 90 дней' },
     desc: {
-      ikigai: 'Полный разбор, 9 вопросов и личная карта из 10 разделов с тремя экспериментами на 30 дней',
-      map: 'Карта действий 9×9, ежедневный трекер с напоминаниями и еженедельный разбор недели',
+      ikigai: 'Ещё 3 раздела, 9 вопросов и личная карта твоего дела с тремя экспериментами на 30 дней',
+      map: 'План на 90 дней по 8 сферам, шаги на каждый день, уровни прокачки и напоминания',
     },
   },
   en: {
-    hello: 'Discover your potential. Enter your birth date and get the first part of your reading for free: your calling card and money channel.',
-    open: 'Open my potential map',
+    hello: 'Find out where you are stronger than you think. Enter your birth date and get your profile for free: how people see you and where your money is.',
+    open: 'Open my profile',
     menu: 'Map',
     paid: { ikigai: 'Payment received. Open the app: your 9 questions are waiting.', map: 'Subscription active. Your 90-day map and tracker are open.' },
     support: 'For payment questions, reply here and we will answer within a day. Stars can be refunded if the reading has not been generated yet.',
     title: { ikigai: 'Your path: 9 questions and a map', map: '90-day map' },
     desc: {
-      ikigai: 'Full reading, 9 questions and a personal 10-section map with three 30-day experiments',
-      map: '9×9 action map, a daily tracker with reminders and a weekly review',
+      ikigai: '3 more sections, 9 questions and a personal path map with three 30-day experiments',
+      map: 'A 90-day plan across 8 areas, daily steps, levels and reminders',
     },
   },
 } satisfies Record<Lang, unknown>;

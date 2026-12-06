@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import type { ActionMap, Action } from '@karta/core';
+import { SPHERES, type ActionMap, type Action } from '@karta/core';
 import { api, K } from '../api';
 import { drop, useWarm } from '../cache';
 import { useApp } from '../ctx';
-import { ErrorBox, Paywall, Spinner, st } from '../components';
+import { ErrorBox, Icon, Paywall, SPHERE_ICON, Spinner, st } from '../components';
 import { haptic } from '../tg';
 
 export function MapScreen() {
@@ -38,7 +38,7 @@ export function MapScreen() {
     haptic('success');
     set(m);
     setLocal(null);
-    drop('today:');
+    drop('today:'); // шаги и прокачка пересчитываются
     await api.saveActionMap(m);
   };
 
@@ -57,17 +57,16 @@ export function MapScreen() {
           : (
             <button key={i} className={openDir === d ? 'cell on tile-in' : 'cell tile-in'} style={st(i + 1)}
               onClick={() => { haptic(); setOpenDir(openDir === d ? null : d); }}>
-              <span>{m.directions[d].title}</span>
+              <span className="cell-ico"><Icon name={SPHERE_ICON[SPHERES[d].id]} size={18} /></span>
+              <span>{t.spheres[SPHERES[d].id]}</span>
               <span className="mini-bar"><span style={{ width: `${(m.directions[d].actions.length / 8) * 100}%` }} /></span>
-              <small>{m.directions[d].actions.length}/8</small>
             </button>
           ))}
       </div>
 
       {openDir !== null && (
         <div className="tile rise" key={openDir}>
-          <input className="dir-title" value={m.directions[openDir].title} maxLength={120}
-            onChange={(e) => update({ ...m, directions: m.directions.map((x, di) => di === openDir ? { ...x, title: e.target.value } : x) })} />
+          <h3 className="dir-head"><Icon name={SPHERE_ICON[SPHERES[openDir].id]} size={18} />{t.spheres[SPHERES[openDir].id]}</h3>
           {m.directions[openDir].actions.length === 0 && <p className="note">{k.empty}</p>}
           {m.directions[openDir].actions.map((a, i) => (
             <div key={a.id} className="action-edit tile-in" style={st(i)}>

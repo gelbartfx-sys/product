@@ -4,8 +4,9 @@
  * тексты разборов — примерные, собраны из ключевых слов энергий.
  */
 import {
-  BLOCKS, UNLOCK_FORM, QUESTION_RULES, POINT_LABEL, calcMatrix, parseBirthDate, hasTier, questions, energy, karmicTail,
+  BLOCKS, UNLOCK_FORM, QUESTION_RULES, POINT_LABEL, calcMatrix, parseBirthDate, hasTier, questions, energy,
   todayActions, streak, cycleDay, ageOn, periodForAge, validateAnswer,
+  humanProfile, blockQualities, spherePotential, sphereProgress, SPHERES,
   type Answer, type ActionMap, type Lang, type PointKey,
 } from '@karta/core';
 import type { State, TodayDto, QuestionDto } from './api';
@@ -75,17 +76,18 @@ function state(): State {
   const bd = D().birthDate;
   if (!bd) return base;
   const m = calcMatrix(bd);
+  const l = D().lang;
   return {
     ...base,
-    matrix: m,
-    tail: karmicTail(m),
+    profile: humanProfile(m, l),
+    spheres: spherePotential(m),
     blocks: BLOCKS.map((b) => ({
       id: b.id,
       tier: b.tier,
       unlocked: hasTier(b.tier, a),
-      title: b.title[D().lang],
-      teaser: b.teaser[D().lang],
-      energies: b.points.map((k) => ({ key: k, id: m[k], name: energy(m[k]).name[D().lang] })),
+      title: b.title[l],
+      teaser: b.teaser[l],
+      qualities: blockQualities(m, b.id, l),
     })),
   };
 }
@@ -123,32 +125,23 @@ function blockText(id: string): string {
   const lang = D().lang;
   const ru = lang === 'ru';
   const def = BLOCKS.find((b) => b.id === id)!;
-  const birth = parseBirthDate(D().birthDate!);
-  const m = calcMatrix(birth);
-  const out: string[] = [ru ? `Давай посмотрим на этот блок. ${def.teaser.ru}.` : `Let's look at this block. ${def.teaser.en}.`];
-  const points: { label: string; e: number }[] = def.points.map((k: PointKey) => ({ label: POINT_LABEL[k]?.[lang] ?? k, e: m[k] }));
-  if (id === 'forecast') {
-    const p = periodForAge(m, ageOn(birth));
-    points.push(
-      { label: ru ? `десятилетие с ${p.decade.age} лет` : `decade from age ${p.decade.age}`, e: p.decade.energy },
-      { label: ru ? `текущий период с ${p.current.age} лет` : `current period from age ${p.current.age}`, e: p.current.energy },
-    );
-  }
-  for (const p of points) {
-    const info = energy(p.e);
-    out.push(`## ${p.e} · ${info.name[lang]}`);
+  const m = calcMatrix(D().birthDate!);
+  const out: string[] = [ru ? `Давай посмотрим на этот раздел. ${def.teaser.ru}.` : `Let's look at this section. ${def.teaser.en}.`];
+  for (const k of def.points.length ? def.points : (['A'] as PointKey[])) {
+    const info = energy(m[k]);
+    out.push(`## ${info.plus[lang][0].charAt(0).toUpperCase() + info.plus[lang][0].slice(1)}`);
     out.push(ru
-      ? `Здесь энергия стоит в позиции «${p.label}». То есть, когда ты в ресурсе, она проявляется как ${info.plus.ru.join(', ')}. Обрати внимание, где это уже есть в твоей жизни.`
-      : `Here the energy sits in the position of "${p.label}". In other words, when you are resourced it shows up as ${info.plus.en.join(', ')}. Notice where this already exists in your life.`);
+      ? `Когда ты в ресурсе, это проявляется как ${info.plus.ru.join(', ')}. Обрати внимание, где это уже есть в твоей жизни.`
+      : `When you are resourced, this shows up as ${info.plus.en.join(', ')}. Notice where this already exists in your life.`);
     out.push(ru
-      ? `В минусе это ${info.minus.ru.join(', ')}. Это не приговор, а подсказка, где ты теряешь силу.`
-      : `At its worst it is ${info.minus.en.join(', ')}. Not a sentence, just a hint of where you lose strength.`);
+      ? `Когда силы на исходе, может появиться ${info.minus.ru.join(', ')}. Это не приговор, а подсказка, где ты теряешь силу.`
+      : `When you are drained, it may turn into ${info.minus.en.join(', ')}. Not a sentence, just a hint of where you lose strength.`);
   }
   out.push(ru ? '## Что сделать на этой неделе' : '## What to do this week');
   for (const r of (REC[id] ?? REC_DEFAULT)[lang]) out.push(`- ${r}`);
   out.push(ru
-    ? 'Это демо-текст. В рабочей версии разбор пишется под тебя, в стиле живого специалиста, с учётом твоих ответов.'
-    : 'This is a demo text. In the live version the reading is written for you, in the style of a live consultation, using your answers.');
+    ? 'Это примерный текст. Живой разбор пишется под тебя и учитывает твои ответы.'
+    : 'This is a sample text. The live reading is written for you and uses your answers.');
   return out.join('\n');
 }
 
@@ -170,12 +163,11 @@ function ikigaiText(): string {
   const T = ru
     ? ['Ядро', 'Твои таланты', 'Что ты любишь', 'Что миру нужно через тебя', 'За что тебе уже платят', 'Твоё дело', 'Твоя среда', 'Утечки энергии', 'Настоящая мотивация', 'Три эксперимента на 30 дней']
     : ['Core', 'Your talents', 'What you love', 'What the world needs through you', 'What you are already paid for', 'Your path', 'Your environment', 'Energy leaks', 'True motivation', 'Three 30-day experiments'];
-  const b = energy(m.B).name[D().lang];
-  const b2 = energy(m.B2).name[D().lang];
+  const strong = humanProfile(m, D().lang).strengths.join(', ');
   const s: string[] = [];
   s.push(`## ${T[0]}`, ru
-    ? `Ты человек, который умеет ${lower(ab[0])} и тянется к тому, чтобы ${lower(interest[0])}. Матрица это подтверждает: таланты ${m.B} (${b}) и ${m.B2} (${b2}).`
-    : `You are someone who is good at ${lower(ab[0])} and drawn to ${lower(interest[0])}. The matrix agrees: talents ${m.B} (${b}) and ${m.B2} (${b2}).`);
+    ? `Ты человек, который умеет ${lower(ab[0])} и тянется к тому, чтобы ${lower(interest[0])}. Твой профиль это подтверждает: твои сильные стороны — ${strong}.`
+    : `You are someone who is good at ${lower(ab[0])} and drawn to ${lower(interest[0])}. Your profile agrees: your strengths are ${strong}.`);
   s.push(`## ${T[1]}`, list(ab));
   s.push(`## ${T[2]}`, list(interest));
   s.push(`## ${T[3]}`, list(contrib));
@@ -192,7 +184,7 @@ function ikigaiText(): string {
     ru ? `- Неделя за неделей: предложи «${paid[0] ?? 'свою помощь'}» трём людям и возьми оплату хотя бы с одного` : `- Offer "${paid[0] ?? 'your help'}" to three people and get paid by at least one`,
     ru ? `- Делай то, что любишь, 4 раза в неделю и показывай результат публично` : '- Do what you love 4 times a week and show the result publicly',
     ru ? '- Каждую пятницу записывай, что дало энергию, а что забрало' : '- Every Friday write down what gave you energy and what took it');
-  s.push(ru ? 'Это демо-карта. В рабочей версии её пишет ИИ по твоей матрице и ответам.' : 'This is a demo map. In the live version AI writes it from your matrix and answers.');
+  s.push(ru ? 'Это примерная карта. Живая карта пишется по твоему профилю и ответам.' : 'This is a sample map. The live map is written from your profile and answers.');
   return s.join('\n');
 }
 
@@ -223,9 +215,9 @@ function demoMap(): ActionMap {
   return {
     goal: ru ? `Первые 3 оплаты за «${paid}»` : `First 3 payments for "${paid}"`,
     startDate: today(),
-    directions: dirs.map(([title, acts], i) => ({
+    directions: dirs.map(([, acts], i) => ({
       id: `d${i + 1}`,
-      title,
+      title: SPHERES[i][D().lang], // направление i = сфера i
       actions: acts.map(([text, kind, perWeek], j) => ({ id: `d${i + 1}a${j + 1}`, text, kind, ...(kind === 'habit' ? { perWeek } : {}) })),
     })),
   };
@@ -233,7 +225,7 @@ function demoMap(): ActionMap {
 
 function todayDto(): TodayDto {
   const date = today();
-  const map = D().map ?? (D().map = demoMap());
+  const map = D().map!;
   const back = (n: number) => {
     const d = new Date(date + 'T00:00:00Z');
     d.setUTCDate(d.getUTCDate() - n);
@@ -250,6 +242,7 @@ function todayDto(): TodayDto {
       const d = back(6 - i);
       return { date: d, count: D().checkins.filter((c) => c.date === d).length };
     }),
+    spheres: sphereProgress(map, D().checkins, date),
   };
 }
 
@@ -307,7 +300,7 @@ export const demoApi = {
     save();
     return wait({ ok: true as const });
   },
-  today: () => wait(todayDto()),
+  today: () => (D().map ? wait(todayDto()) : Promise.reject(Object.assign(new Error('no_map'), { status: 404, body: { error: 'no_map' } }))),
   checkin: (actionId: string, done: boolean) => {
     const date = today();
     D().checkins = D().checkins.filter((c) => !(c.date === date && c.actionId === actionId));
@@ -447,7 +440,7 @@ async function aiActionMap(): Promise<ActionMap | null> {
       startDate: today(),
       directions: dirs.map((d, i) => ({
         id: `d${i + 1}`,
-        title: String(d.title ?? '').slice(0, 120) || `${i + 1}`,
+        title: SPHERES[i][l],
         actions: (d.actions ?? []).slice(0, 8).map((a, j) => ({
           id: `d${i + 1}a${j + 1}`,
           text: String(a.text ?? '').slice(0, 200),

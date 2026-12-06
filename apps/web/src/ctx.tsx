@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import type { State } from './api';
 import type { Dict } from './i18n';
 
-export type Tab = 'matrix' | 'ikigai' | 'map' | 'today';
+export type Tab = 'today' | 'reading' | 'path' | 'plan';
 
 export interface AppCtx {
   state: State;

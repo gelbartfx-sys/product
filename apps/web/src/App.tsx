@@ -7,15 +7,15 @@ import { DICT } from './i18n';
 import { DEMO, firstName, haptic, openInvoice } from './tg';
 import { demoCreator, demoReset, demoSetCreator } from './demo';
 import { clearRead } from './journey';
-import { Spinner } from './components';
+import { Icon, Spinner } from './components';
 import { Onboarding } from './screens/Onboarding';
-import { MatrixScreen } from './screens/MatrixScreen';
+import { HomeScreen } from './screens/HomeScreen';
+import { ReadingScreen } from './screens/ReadingScreen';
 import { IkigaiScreen } from './screens/IkigaiScreen';
 import { MapScreen } from './screens/MapScreen';
-import { TodayScreen } from './screens/TodayScreen';
 
-const TABS: Tab[] = ['matrix', 'ikigai', 'map', 'today'];
-const ICONS: Record<Tab, string> = { matrix: '✦', ikigai: '◎', map: '▦', today: '✓' };
+const TABS: Tab[] = ['today', 'reading', 'path', 'plan'];
+const ICONS: Record<Tab, string> = { today: 'home', reading: 'book', path: 'compass', plan: 'target' };
 
 type VT = { startViewTransition?: (cb: () => void) => unknown };
 
@@ -33,7 +33,7 @@ function transition(dir: number, update: () => void) {
 export function App() {
   const [state, setState] = useState<State | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<Tab>(() => (location.hash === '#today' ? 'today' : 'matrix'));
+  const [tab, setTab] = useState<Tab>('today');
 
   const refresh = useCallback(async () => {
     const s = await api.state();
@@ -129,10 +129,10 @@ export function App() {
           <Onboarding />
         ) : (
           <main key={tab} className="view">
-            {tab === 'matrix' && <MatrixScreen />}
-            {tab === 'ikigai' && <IkigaiScreen />}
-            {tab === 'map' && <MapScreen />}
-            {tab === 'today' && <TodayScreen />}
+            {tab === 'today' && <HomeScreen />}
+            {tab === 'reading' && <ReadingScreen />}
+            {tab === 'path' && <IkigaiScreen />}
+            {tab === 'plan' && <MapScreen />}
           </main>
         ),
         <header className="topbar">
@@ -146,7 +146,7 @@ export function App() {
                 <button className={demoCreator() ? 'pill demo on' : 'pill demo'} onClick={async () => { haptic(); demoSetCreator(!demoCreator()); drop(); transition(1, () => undefined); await refresh(); }}>
                   {demoCreator() ? (ctx.state.user.lang === 'ru' ? '✦ Создатель' : '✦ Creator') : (ctx.state.user.lang === 'ru' ? 'Клиент' : 'Client')}
                 </button>
-                <button className="pill" onClick={async () => { haptic(); demoReset(); clearRead(); drop(); transition(-1, () => undefined); setTab('matrix'); await refresh(); }}>
+                <button className="pill" onClick={async () => { haptic(); demoReset(); clearRead(); drop(); transition(-1, () => undefined); setTab('today'); await refresh(); }}>
                   {ctx.state.user.lang === 'ru' ? 'Сброс' : 'Reset'}
                 </button>
               </>
@@ -165,7 +165,7 @@ export function App() {
             <span className="tab-pill" aria-hidden />
             {TABS.map((x) => (
               <button key={x} className={tab === x ? 'tab on' : 'tab'} onClick={() => { haptic(); go(x); void api.event('tab', { tab: x }); }}>
-                <span className="icon">{ICONS[x]}</span>
+                <span className="icon"><Icon name={ICONS[x]} size={20} /></span>
                 <span>{ctx.t.tabs[x]}</span>
               </button>
             ))}

@@ -328,32 +328,6 @@ legend { font-size: 13.5px; font-weight: 600; margin-bottom: 8px; color: var(--s
 .tab.on { color: #fff; }
 .tab.on .icon { color: var(--accent-hi); transform: translateY(-1px) scale(1.08); }
 
-/* ---------- руны ---------- */
-
-.rune path { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.rune-badge { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; flex: none; color: var(--rune);
-  background: var(--rune-soft); box-shadow: inset 0 0 0 1px var(--rune-line), 0 0 16px rgba(62, 240, 160, .14); }
-.chips .rune-badge { width: 26px; height: 26px; }
-
-/* кольцо рун: свой слой, крутится только rotate — композитор, без перерисовки */
-.rune-ring { position: absolute; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none; opacity: .6;
-  animation: ring-in 1.4s var(--ease) .25s backwards, ring-turn 120s linear infinite; will-change: transform; }
-.rune-ring svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.ring-line { fill: none; stroke: var(--rune-line); stroke-width: .3; }
-.ring-line.faint { stroke: rgba(62, 240, 160, .12); }
-.ring-rune { fill: none; stroke: var(--rune); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-@keyframes ring-turn { to { rotate: 360deg; } }
-@keyframes ring-in { from { opacity: 0; scale: .86; } }
-
-/* искры: поднимаются и гаснут */
-.motes { position: absolute; inset: 0; pointer-events: none; }
-.motes span { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: var(--rune); opacity: 0;
-  box-shadow: 0 0 8px 2px rgba(62, 240, 160, .55); animation: mote 6.5s var(--ease) infinite; animation-delay: calc(var(--i) * -.72s); }
-@keyframes mote { 0% { opacity: 0; transform: translateY(12px) scale(.5); } 30% { opacity: .9; } 100% { opacity: 0; transform: translateY(-46px) scale(1); } }
-
-.spin-wrap { position: relative; width: 96px; height: 96px; display: grid; place-items: center; }
-.spin-wrap .rune-ring { animation: ring-turn 9s linear infinite; opacity: .85; }
-
 /* ---------- путь: один следующий шаг ---------- */
 
 .hero-cap { text-align: center; padding: 4px 8px 6px; }
@@ -376,7 +350,6 @@ legend { font-size: 13.5px; font-weight: 600; margin-bottom: 8px; color: var(--s
   box-shadow: 0 8px 20px rgba(0, 0, 0, .25); }
 .next-cta span { display: inline-block; transition: transform .45s var(--spring); }
 .next-card:active .next-cta span { transform: translateX(4px); }
-.rune-badge.big { width: 42px; height: 42px; border-radius: 13px; }
 
 .list { padding: 8px 6px; }
 .list-head { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 10px 4px; font-weight: 650; }
@@ -408,3 +381,89 @@ legend { font-size: 13.5px; font-weight: 600; margin-bottom: 8px; color: var(--s
 .unlock-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding-top: 6px; }
 .fresh-runes { display: flex; gap: 10px; margin-top: 6px; }
 .pop-in { animation: node-pop .7s var(--spring) backwards; animation-delay: calc(var(--i, 0) * 120ms + 500ms); }
+
+/* ---------- иконки и значки ---------- */
+
+.ico { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.ico-badge { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; flex: none; color: var(--rune);
+  background: var(--rune-soft); box-shadow: inset 0 0 0 1px var(--rune-line); }
+.ico-badge.big { width: 44px; height: 44px; border-radius: 14px; }
+.chips .ico-badge { width: 28px; height: 28px; border-radius: 9px; }
+
+/* ---------- «Сегодня» ---------- */
+
+.home-head { padding: 6px 2px 2px; }
+.home-head h1 { margin: 2px 0 4px; }
+.home-head .muted { text-transform: capitalize; }
+.focus { margin-top: 10px; padding: 16px; border-radius: 22px; display: flex; flex-direction: column; gap: 8px;
+  background: linear-gradient(150deg, rgba(255, 179, 64, .16), rgba(255, 255, 255, .05) 70%); box-shadow: inset 0 0 0 1px rgba(255, 179, 64, .28); }
+.focus .kicker { margin: 0; color: var(--amber); }
+.focus-text { font-size: 17px; font-weight: 600; line-height: 1.4; margin: 0; letter-spacing: -.01em; }
+.streak { display: inline-flex; align-items: center; gap: 4px; color: var(--amber); font-weight: 700; }
+
+.profile { padding-bottom: 14px; }
+.p-lead { margin: -2px 10px 0; font-size: 13px; }
+.radar { width: 100%; height: auto; display: block; margin: 4px 0 2px; overflow: visible; }
+.r-grid { fill: none; stroke: rgba(255, 255, 255, .07); }
+.r-axis { stroke: rgba(255, 255, 255, .07); }
+.r-pot { fill: rgba(62, 240, 160, .14); stroke: var(--rune); stroke-width: 1.5; stroke-linejoin: round;
+  animation: grow 1s var(--spring) .2s backwards; }
+.r-real { fill: rgba(59, 76, 245, .45); stroke: var(--accent-hi); stroke-width: 1.5; stroke-linejoin: round;
+  animation: grow 1s var(--spring) .45s backwards; }
+@keyframes grow { from { transform: scale(0); opacity: 0; } }
+.r-dot { fill: var(--rune); animation: rise .5s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 50ms + .6s); }
+.r-dot.top { fill: #fff; stroke: var(--rune); stroke-width: 2; }
+.r-label { font: 500 11.5px var(--font); fill: var(--muted); }
+.r-label.top { fill: #fff; font-weight: 700; }
+.legend { display: flex; gap: 16px; justify-content: center; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.lg { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.lg.pot { background: rgba(62, 240, 160, .35); box-shadow: inset 0 0 0 1px var(--rune); }
+.lg.real { background: rgba(59, 76, 245, .7); }
+.strong { margin: 12px 10px 0; }
+.strong .chips { margin-top: 6px; }
+.strong-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; color: #fff; background: rgba(62, 240, 160, .12);
+  box-shadow: inset 0 0 0 1px var(--rune-line); }
+.strong-chip b { color: var(--rune); font-size: 11px; margin-left: 2px; }
+
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.metric { text-align: left; background: var(--tile); border-radius: 18px; padding: 13px 14px; box-shadow: inset 0 0 0 1px var(--stroke);
+  display: flex; flex-direction: column; gap: 4px; min-height: 88px; }
+.m-label { font-size: 12px; color: var(--muted); font-weight: 500; }
+.m-value { font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: 4px; }
+.m-value small { font-size: 13px; color: var(--muted); font-weight: 500; }
+.m-ring { display: inline-flex; align-items: center; gap: 8px; }
+.metric.locked .m-value { color: var(--faint); }
+.m-cap { font-size: 11.5px; color: var(--faint); }
+.ring { flex: none; }
+.ring-track { fill: none; stroke: rgba(255, 255, 255, .1); stroke-width: 5; }
+.ring-arc { fill: none; stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset 1.2s var(--ease); }
+
+/* ---------- «Разбор» ---------- */
+
+.clarity { display: flex; align-items: center; gap: 14px; }
+.clarity > div { display: flex; flex-direction: column; }
+.clarity-num { font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.row-body { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.row-sub { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-done { color: var(--green); display: inline-flex; }
+.lock { color: var(--faint); display: inline-flex; }
+.fresh { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 10px; }
+.fresh-item { display: flex; align-items: center; gap: 12px; text-align: left; background: var(--tile); border-radius: 16px; padding: 10px 12px;
+  box-shadow: inset 0 0 0 1px var(--stroke); }
+.fresh-title { font-weight: 600; }
+
+/* ---------- «Дело» ---------- */
+
+.intro { display: flex; flex-direction: column; gap: 10px; padding: 18px 2px 4px; }
+.intro h1 { margin: 6px 0 0; }
+.intro-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.intro-list li { display: flex; align-items: center; gap: 10px; background: var(--tile); border-radius: 14px; padding: 12px 14px;
+  box-shadow: inset 0 0 0 1px var(--stroke); }
+.intro-list .ico { color: var(--green); }
+
+/* ---------- «План» ---------- */
+
+.cell-ico { color: var(--rune); display: inline-flex; }
+.dir-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; color: #fff; }
+.dir-head .ico { color: var(--rune); }

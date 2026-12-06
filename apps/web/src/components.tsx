@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import type { Matrix } from '@karta/core';
+import { SPHERES, type SphereId } from '@karta/core';
 import { api } from './api';
 import { useApp } from './ctx';
+import type { Step } from './journey';
 import { DEMO, haptic, tg } from './tg';
 
 /** Порядковый номер для задержки входа плитки (tile-in). */
@@ -40,16 +41,67 @@ function decimals(s: string) {
   return i < 0 ? 0 : s.length - i - 1;
 }
 
-/* ---------- дуга прогресса, как шкала квоты в V25 ---------- */
+/** Значение, которое через кадр после монтирования переходит к цели — для дорисовки дуг и фигур. */
+function useDrawn(target: number) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setV(target)));
+    return () => cancelAnimationFrame(id);
+  }, [target]);
+  return v;
+}
+
+/* ---------- иконки: простые линии, без символики ---------- */
+
+const ICONS: Record<string, string> = {
+  eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  coins: 'M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
+  spark: 'M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z',
+  bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  battery: 'M3 7h15v10H3zM21 10.5v3M6.5 10.5v3M10 10.5v3',
+  anchor: 'M12 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 6v15M5 13H3a9 9 0 0 0 18 0h-2',
+  link: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
+  calendar: 'M4 5h16v15H4zM4 10h16M9 3v4M15 3v4',
+  compass: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM16 8l-2.2 5.8L8 16l2.2-5.8z',
+  briefcase: 'M3 7h18v13H3zM9 7V4h6v3M3 12h18',
+  users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7M22 21a7 7 0 0 0-4-6.3',
+  megaphone: 'M3 10v4h4l7 4V6l-7 4zM18 8.5a5 5 0 0 1 0 7',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  sun: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1.5v2M12 20.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M1.5 12h2M20.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4',
+  home: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',
+  book: 'M3 5h6a3 3 0 0 1 3 3v12a2.5 2.5 0 0 0-2.5-2.5H3zM21 5h-6a3 3 0 0 0-3 3v12a2.5 2.5 0 0 1 2.5-2.5H21z',
+  target: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
+  lock: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
+  check: 'M5 12.5l4.5 4.5L19 7',
+  flame: 'M12 2s5.5 5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2.2 1-3.8 2.2-5 0 2 1 3.2 2.3 3.2 0-3.4-1-6.2 1-8.7z',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
+};
+
+export function Icon({ name, size = 18 }: { name: string; size?: number }) {
+  return (
+    <svg className="ico" viewBox="0 0 24 24" width={size} height={size} aria-hidden>
+      <path d={ICONS[name] ?? ICONS.spark} />
+    </svg>
+  );
+}
+
+/** Иконка раздела разбора — по смыслу раздела. */
+export const BLOCK_ICON: Record<string, string> = {
+  card: 'eye', money: 'coins', talents: 'spark', comfort: 'battery',
+  lesson: 'anchor', interplay: 'link', forecast: 'calendar', purpose: 'compass',
+};
+
+/** Иконка сферы прокачки. */
+export const SPHERE_ICON: Record<SphereId, string> = {
+  work: 'briefcase', money: 'coins', skills: 'spark', body: 'bolt',
+  people: 'users', visibility: 'megaphone', order: 'grid', joy: 'sun',
+};
+
+/* ---------- дуга и кольцо прогресса ---------- */
 
 export function Gauge({ part, total, label, sub }: { part: number; total: number; label: string; sub: string }) {
   const pct = total ? Math.round((part / total) * 100) : 0;
-  // дуга дорисовывается переходом: сначала пустая, через кадр — до значения (и при каждом изменении)
-  const [drawn, setDrawn] = useState(0);
-  useEffect(() => {
-    const id = requestAnimationFrame(() => requestAnimationFrame(() => setDrawn(pct)));
-    return () => cancelAnimationFrame(id);
-  }, [pct]);
+  const drawn = useDrawn(pct);
   const R = 70;
   const len = Math.PI * R * 1.5; // дуга 270°
   return (
@@ -75,49 +127,58 @@ export function Gauge({ part, total, label, sub }: { part: number; total: number
   );
 }
 
-/* ---------- схема матрицы ---------- */
-
-type P = [number, number];
-const C: P = [150, 150];
-const at = (p: P, k: number): P => [C[0] + (p[0] - C[0]) * k, C[1] + (p[1] - C[1]) * k];
-
-const POS: Record<string, P> = {
-  A: [28, 150], B: [150, 28], C: [272, 150], D: [150, 272],
-  F: [64, 64], G: [236, 64], H: [236, 236], I: [64, 236], E: C,
-};
-POS.A2 = at(POS.A, 0.42); POS.B2 = at(POS.B, 0.42); POS.C2 = at(POS.C, 0.42); POS.D2 = at(POS.D, 0.42);
-POS.balance = [196, 196]; POS.money = [222, 176]; POS.love = [176, 222];
-
-export function MatrixChart({ m, highlight }: { m: Matrix; highlight: Set<string> }) {
-  const big = ['E', 'A', 'B', 'C', 'D', 'F', 'G', 'H', 'I'];
-  const small = ['A2', 'B2', 'C2', 'D2', 'balance', 'money', 'love'];
-  let n = 0;
-  const node = (k: string, r: number) => {
-    const [x, y] = POS[k];
-    const hl = highlight.has(k);
-    const i = n++;
-    return (
-      <g key={k} className="pop" style={{ '--i': i, transformOrigin: `${x}px ${y}px` } as CSSProperties}>
-        {hl && <circle cx={x} cy={y} r={r + 7} className="glow" />}
-        <circle cx={x} cy={y} r={r} className={hl ? 'node hl' : k === 'E' ? 'node center' : 'node'} />
-        <text x={x} y={y + (r > 14 ? 5 : 4)} textAnchor="middle" className={r > 14 ? 'num' : 'num small'}>
-          <Count value={m[k as keyof Matrix]} delay={300 + i * 40} duration={700} />
-        </text>
-      </g>
-    );
-  };
-  const line = (a: string, b: string) => (
-    <line key={a + b} x1={POS[a][0]} y1={POS[a][1]} x2={POS[b][0]} y2={POS[b][1]} pathLength={1} />
-  );
+/** Маленькое кольцо, как в фитнес-трекере. */
+export function Ring({ pct, size = 52, color = 'var(--green)' }: { pct: number; size?: number; color?: string }) {
+  const drawn = useDrawn(pct);
+  const r = 20;
+  const len = 2 * Math.PI * r;
   return (
-    <svg viewBox="0 0 300 300" className="chart" role="img" aria-label="matrix">
-      <g className="lines">
-        {line('A', 'B')}{line('B', 'C')}{line('C', 'D')}{line('D', 'A')}
-        {line('F', 'G')}{line('G', 'H')}{line('H', 'I')}{line('I', 'F')}
-        {line('A', 'C')}{line('B', 'D')}{line('C2', 'D2')}
-      </g>
-      {big.map((k) => node(k, k === 'E' ? 20 : 17))}
-      {small.map((k) => node(k, 11))}
+    <svg className="ring" viewBox="0 0 48 48" width={size} height={size} aria-hidden>
+      <circle cx="24" cy="24" r={r} className="ring-track" />
+      <circle cx="24" cy="24" r={r} className="ring-arc" stroke={color} strokeDasharray={`${len}`}
+        style={{ strokeDashoffset: len * (1 - drawn / 100) }} transform="rotate(-90 24 24)" />
+    </svg>
+  );
+}
+
+/* ---------- профиль прокачки: паутинка по 8 сферам, как карточка игрока ---------- */
+
+export function Radar({ potential, realized, short }: {
+  potential: Record<SphereId, number>;
+  realized?: Partial<Record<SphereId, number>>;
+  short: Record<SphereId, string>;
+}) {
+  const C = [160, 132];
+  const R = 92;
+  const n = SPHERES.length;
+  const pt = (i: number, v: number) => {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+    return [C[0] + Math.cos(a) * R * (v / 100), C[1] + Math.sin(a) * R * (v / 100)];
+  };
+  const poly = (vals: number[]) => vals.map((v, i) => pt(i, v).map((x) => x.toFixed(1)).join(',')).join(' ');
+  const pot = SPHERES.map((s) => potential[s.id] ?? 0);
+  const real = realized ? SPHERES.map((s) => Math.max(4, realized[s.id] ?? 0)) : null;
+  const top = new Set([...SPHERES].sort((a, b) => (potential[b.id] ?? 0) - (potential[a.id] ?? 0)).slice(0, 3).map((s) => s.id));
+  return (
+    <svg className="radar" viewBox="0 0 320 264" role="img" aria-label="profile">
+      {[25, 50, 75, 100].map((v) => <polygon key={v} points={poly(SPHERES.map(() => v))} className="r-grid" />)}
+      {SPHERES.map((s, i) => {
+        const [x, y] = pt(i, 100);
+        return <line key={s.id} x1={C[0]} y1={C[1]} x2={x} y2={y} className="r-axis" />;
+      })}
+      <polygon points={poly(pot)} className="r-pot" style={{ transformOrigin: `${C[0]}px ${C[1]}px` }} />
+      {real && <polygon points={poly(real)} className="r-real" style={{ transformOrigin: `${C[0]}px ${C[1]}px` }} />}
+      {SPHERES.map((s, i) => {
+        const [x, y] = pt(i, pot[i]);
+        return <circle key={s.id} cx={x} cy={y} r={top.has(s.id) ? 4.5 : 3} className={top.has(s.id) ? 'r-dot top' : 'r-dot'} style={st(i)} />;
+      })}
+      {SPHERES.map((s, i) => {
+        const [x, y] = pt(i, 122);
+        const anchor = Math.abs(x - C[0]) < 8 ? 'middle' : x > C[0] ? 'start' : 'end';
+        return (
+          <text key={s.id} x={x} y={y + 4} textAnchor={anchor} className={top.has(s.id) ? 'r-label top' : 'r-label'}>{short[s.id]}</text>
+        );
+      })}
     </svg>
   );
 }
@@ -179,11 +240,11 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-/** Ожидание — переливающийся шар, как у поиска в V25. */
+/** Ожидание — переливающийся шар. */
 export function Spinner({ label }: { label: string }) {
   return (
     <div className="spinner">
-      <span className="spin-wrap"><RuneRing size={96} /><span className="orb big" /></span>
+      <span className="orb big" />
       {label && <span>{label}</span>}
     </div>
   );
@@ -222,10 +283,10 @@ export function Paywall({ product, i = 0, onPaid }: { product: 'ikigai' | 'map';
     <div className="receipt tile-in" style={st(i)}>
       <div className="r-head">
         <span className="orb" />
-        <span className="r-kicker">{isMap ? p.mapTitle : t.tabs.ikigai}</span>
+        <span className="r-kicker">{isMap ? p.mapKicker : p.ikigaiKicker}</span>
       </div>
-      <h2>{isMap ? p.mapLead.split('.')[0] : p.ikigaiTitle}</h2>
-      <p className="r-lead">{isMap ? p.mapLead.split('.').slice(1).join('.').trim() : p.ikigaiLead}</p>
+      <h2>{isMap ? p.mapTitle : p.ikigaiTitle}</h2>
+      <p className="r-lead">{isMap ? p.mapLead : p.ikigaiLead}</p>
       <ul className="r-items">
         {(isMap ? p.mapItems : p.ikigaiItems).map((x, n) => (
           <li key={x} className="rise" style={st(n + 2)}>{x}</li>
@@ -238,79 +299,6 @@ export function Paywall({ product, i = 0, onPaid }: { product: 'ikigai' | 'map';
       <button className="btn primary wide" disabled={busy} onClick={onBuy}>{p.buy}</button>
       {DEMO && !msg && <p className="r-note">{state.user.lang === 'ru' ? 'Демо: оплата проходит сразу, звёзды не списываются' : 'Demo: payment goes through instantly, no Stars are charged'}</p>}
       {msg && <p className="r-note">{msg}</p>}
-    </div>
-  );
-}
-
-/* ---------- руны: штрихи старшего футарка, рисуем путями (не шрифтом — на Android его может не быть) ---------- */
-
-const RUNES: Record<string, string> = {
-  fehu: 'M3 0V16M3 3L9 0M3 8L9 5',
-  uruz: 'M2 16V0L9 5V16',
-  thurisaz: 'M3 0V16M3 4L8 8L3 12',
-  ansuz: 'M3 0V16M3 0L9 4M3 5L9 9',
-  raidho: 'M3 16V0L9 4L3 8L9 16',
-  kenaz: 'M8 1L2 8L8 15',
-  gebo: 'M1 1L9 15M9 1L1 15',
-  wunjo: 'M3 16V0L9 4L3 8',
-  hagalaz: 'M2 0V16M8 0V16M2 5L8 10',
-  naudiz: 'M5 0V16M2 5L8 10',
-  isa: 'M5 0V16',
-  jera: 'M5 1L1 5L5 9M5 7L9 11L5 15',
-  eihwaz: 'M5 0V16M5 0L8 3M5 16L2 13',
-  perthro: 'M2 0V16M2 0L7 3V5M2 16L7 13V11',
-  algiz: 'M5 0V16M5 6L1 1M5 6L9 1',
-  sowilo: 'M7 0L2 6L8 10L3 16',
-  tiwaz: 'M5 0V16M1 4L5 0L9 4',
-  berkanan: 'M3 0V16L9 12L3 8L9 4L3 0',
-  ehwaz: 'M1 16V0L5 5L9 0V16',
-  mannaz: 'M1 16V0M9 16V0M1 0L9 8M9 0L1 8',
-  laguz: 'M3 16V0L9 5',
-  ingwaz: 'M5 0L9 8L5 16L1 8Z',
-  dagaz: 'M1 0V16L9 0V16L1 0',
-  othala: 'M5 0L9 5L5 10L1 5ZM2 8L0 16M8 8L10 16',
-};
-const RUNE_ORDER = Object.keys(RUNES);
-
-/** Руна блока: смысл знака подобран под блок (богатство — денежный канал, факел-ремесло — таланты и т.д.). */
-export const BLOCK_RUNE: Record<string, string> = {
-  card: 'ansuz', money: 'fehu', talents: 'kenaz', comfort: 'wunjo',
-  lesson: 'eihwaz', interplay: 'gebo', forecast: 'jera', purpose: 'tiwaz',
-};
-
-export function Rune({ name, size = 16 }: { name: string; size?: number }) {
-  return (
-    <svg className="rune" viewBox="-1 -1 12 18" width={size * 0.66} height={size} aria-hidden>
-      <path d={RUNES[name] ?? RUNES.isa} />
-    </svg>
-  );
-}
-
-/** Кольцо из 24 рун вокруг схемы: отдельный слой, вращается только transform — без перерисовки. */
-export function RuneRing({ size = 336 }: { size?: number }) {
-  const R = 47;
-  return (
-    <div className="rune-ring" style={{ width: size, height: size }} aria-hidden>
-      <svg viewBox="0 0 100 100">
-        <circle cx="50" cy="50" r="43.5" className="ring-line" />
-        <circle cx="50" cy="50" r="50.5" className="ring-line faint" />
-        {RUNE_ORDER.map((n, i) => (
-          <g key={n} transform={`rotate(${i * 15} 50 50) translate(${50 - 1.8} ${50 - R - 1.4})`}>
-            <path d={RUNES[n]} transform="scale(.36)" className="ring-rune" />
-          </g>
-        ))}
-      </svg>
-    </div>
-  );
-}
-
-/** Искры вокруг схемы: двигаются только transform/opacity. */
-export function Motes({ n = 9 }: { n?: number }) {
-  return (
-    <div className="motes" aria-hidden>
-      {Array.from({ length: n }, (_, i) => (
-        <span key={i} style={{ '--i': i, left: `${(i * 37) % 100}%`, top: `${20 + ((i * 53) % 70)}%` } as CSSProperties} />
-      ))}
     </div>
   );
 }
@@ -329,7 +317,7 @@ let ttsPromise: Promise<Tts | null> | null = null;
 function getTts(): Promise<Tts | null> {
   const c = (window as unknown as { claude?: { use?: (n: string) => Promise<unknown> } }).claude;
   if (!c?.use) return Promise.resolve(null);
-  return (ttsPromise ??= c.use('tts').then((t) => (t as Tts) ?? null, () => null));
+  return (ttsPromise ??= c.use('tts').then((x) => (x as Tts) ?? null, () => null));
 }
 
 /** Текст разбора без разметки, по абзацу на строку — так голос читает ровно. */
@@ -341,7 +329,7 @@ function speechLines(text: string): string[] {
 export function ListenButton({ text, ready = true }: { text: string; ready?: boolean }) {
   const { t, state } = useApp();
   const [tts, setTts] = useState<Tts | null>(null);
-  const [st, setSt] = useState<TtsState>('idle');
+  const [phase, setPhase] = useState<TtsState>('idle');
   const [gone, setGone] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -349,63 +337,61 @@ export function ListenButton({ text, ready = true }: { text: string; ready?: boo
     getTts().then((x) => {
       if (!alive || !x) return;
       setTts(x);
-      off = x.onState(({ state: s, reason }) => { setSt(s); if (reason === 'not_granted') setGone(true); });
+      off = x.onState(({ state: s, reason }) => { setPhase(s); if (reason === 'not_granted') setGone(true); });
     });
     return () => { alive = false; off?.(); };
   }, []);
   useEffect(() => () => { tts?.stop().catch(() => undefined); }, [tts]);
   if (!tts || gone) return null;
-  const lang = state.user.lang;
   const play = () => {
     haptic();
-    if (st === 'speaking' || st === 'starting') { tts.pause().catch(() => undefined); return; }
-    if (st === 'paused') { tts.resume().catch(() => undefined); return; }
-    tts.speak(speechLines(text).map((l) => ({ text: l })), { language: lang }).catch((e: { code?: string }) => {
+    if (phase === 'speaking' || phase === 'starting') { tts.pause().catch(() => undefined); return; }
+    if (phase === 'paused') { tts.resume().catch(() => undefined); return; }
+    tts.speak(speechLines(text).map((l) => ({ text: l })), { language: state.user.lang }).catch((e: { code?: string }) => {
       if (e?.code === 'not_granted') setGone(true);
     });
   };
-  const on = st !== 'idle';
+  const on = phase !== 'idle';
   return (
-    <div className="listen rise" style={st_(1)}>
+    <div className="listen rise" style={st(1)}>
       <button className={on ? 'listen-btn on' : 'listen-btn'} disabled={!ready} onClick={play}>
         <span className="eq" aria-hidden><i /><i /><i /></span>
-        {st === 'speaking' || st === 'starting' ? t.listen.pause : st === 'paused' ? t.listen.resume : t.listen.play}
+        {phase === 'speaking' || phase === 'starting' ? t.listen.pause : phase === 'paused' ? t.listen.resume : t.listen.play}
       </button>
       {on && <button className="pill" onClick={() => { haptic(); tts.stop().catch(() => undefined); }}>{t.listen.stop}</button>}
     </div>
   );
 }
-const st_ = st;
 
 /* ---------- один следующий шаг в конце каждого экрана ---------- */
 
-export function NextCard({ step, onGo, i = 0 }: { step: import('./journey').Step; onGo: () => void; i?: number }) {
+export function NextCard({ step, onGo, i = 0 }: { step: Step; onGo: () => void; i?: number }) {
   const { t } = useApp();
   const n = t.next;
-  let title = '', text = '', cta = '', rune = 'raidho';
+  let title = '', text = '', cta = '', icon = 'arrow';
   switch (step.kind) {
     case 'block':
       title = step.first ? n.start : step.block.title;
       text = step.block.teaser;
       cta = n.read;
-      rune = BLOCK_RUNE[step.block.id] ?? rune;
+      icon = BLOCK_ICON[step.block.id] ?? icon;
       break;
-    case 'form': title = n.formTitle; text = n.formText; cta = n.formCta; rune = 'kenaz'; break;
+    case 'form': title = n.formTitle; text = n.formText; cta = n.formCta; icon = 'spark'; break;
     case 'buy':
       title = step.product === 'ikigai' ? n.ikigaiTitle : n.mapTitle;
       text = step.product === 'ikigai' ? n.ikigaiText : n.mapText;
       cta = step.product === 'ikigai' ? n.ikigaiCta : n.mapCta;
-      rune = step.product === 'ikigai' ? 'tiwaz' : 'jera';
+      icon = step.product === 'ikigai' ? 'compass' : 'target';
       break;
-    case 'quiz': title = n.quizTitle; text = n.quizText; cta = n.quizCta; rune = 'ansuz'; break;
-    case 'today': title = n.todayTitle; text = n.todayText; cta = n.todayCta; rune = 'sowilo'; break;
+    case 'quiz': title = n.quizTitle; text = n.quizText; cta = n.quizCta; icon = 'compass'; break;
+    case 'today': title = n.todayTitle; text = n.todayText; cta = n.todayCta; icon = 'flame'; break;
   }
   return (
     <button className="next-card tile-in" style={st(i)} onClick={() => { haptic(); onGo(); }}>
       <span className="next-glow" aria-hidden />
       <span className="kicker"><span className="dot green" />{n.kicker}</span>
       <span className="next-row">
-        <span className="rune-badge big"><Rune name={rune} size={20} /></span>
+        <span className="ico-badge big"><Icon name={icon} size={20} /></span>
         <span className="next-body">
           <span className="next-title">{title}</span>
           <span className="next-text">{text}</span>

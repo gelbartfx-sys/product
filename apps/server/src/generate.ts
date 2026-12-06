@@ -3,7 +3,7 @@ import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import {
   BLOCKS, UNLOCK_FORM, IKIGAI_MAP_SECTIONS, calcMatrix, parseBirthDate, ageOn, periodForAge, energy, questions,
-  validateMap, POINT_LABEL, type ActionMap, type Lang, type Matrix, type PointKey,
+  validateMap, POINT_LABEL, SPHERES, type ActionMap, type Lang, type Matrix, type PointKey,
 } from '@karta/core';
 import { config } from './config.js';
 import { getAnswers, getReading, saveReading, type UserRow } from './db.js';
@@ -154,11 +154,11 @@ function describePointRaw(lang: Lang, blockId: string, label: string, e: number)
   ].filter(Boolean).join('\n');
 }
 
-function demoText(lang: Lang, title: string, points: string) {
-  const note = lang === 'ru'
-    ? 'Демо-текст: ключ для генерации разбора ещё не подключён, поэтому здесь только энергии и ключевые слова.'
-    : 'Demo text: the reading generator is not connected yet, so only the energies and keywords are shown.';
-  return `${title}\n\n${points}\n\n${note}`;
+/** Без ключа Claude: короткий текст без служебных данных — человеку числа и названия не показываем. */
+function demoText(lang: Lang, title: string, _points: string) {
+  return lang === 'ru'
+    ? `${title}\n\nРазбор скоро появится здесь: мы готовим его лично для тебя.`
+    : `${title}\n\nYour reading will appear here soon: we are preparing it just for you.`;
 }
 
 /* ---------- карта после 9 вопросов ---------- */
@@ -196,6 +196,7 @@ export async function buildActionMap(u: UserRow): Promise<ActionMap> {
       json.startDate = today;
       json.directions = json.directions.slice(0, 8).map((d, i) => ({
         ...d,
+        title: SPHERES[i][lang], // направление i = сфера i: отметки прокачивают свою сферу
         id: `d${i + 1}`,
         actions: (d.actions ?? []).slice(0, 8).map((a, j) => ({ ...a, id: `d${i + 1}a${j + 1}`, kind: a.kind === 'task' ? 'task' : 'habit' })),
       }));
@@ -206,9 +207,7 @@ export async function buildActionMap(u: UserRow): Promise<ActionMap> {
 }
 
 export function emptyMap(lang: Lang, startDate: string): ActionMap {
-  const titles = lang === 'ru'
-    ? ['Дело', 'Деньги', 'Навыки', 'Энергия и тело', 'Окружение', 'Видимость', 'Порядок', 'Отдых и радость']
-    : ['Work', 'Money', 'Skills', 'Energy and body', 'People', 'Visibility', 'Order', 'Rest and joy'];
+  const titles = SPHERES.map((s) => s[lang]);
   return {
     goal: lang === 'ru' ? 'Моя цель на 90 дней' : 'My 90-day goal',
     startDate,

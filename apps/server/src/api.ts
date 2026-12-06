@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import {
   BLOCKS, UNLOCK_FORM, QUESTION_RULES, calcMatrix, parseBirthDate, hasTier, questions, validateAnswer, normalizeLang,
-  todayActions, streak, cycleDay, validateMap, karmicTail, energy, LANGS, type Answer, type ActionMap, type Lang,
+  todayActions, streak, cycleDay, validateMap, LANGS, humanProfile, blockQualities, spherePotential, sphereProgress,
+  type Answer, type ActionMap, type Lang,
 } from '@karta/core';
 import { authFromHeader } from './auth.js';
 import { config } from './config.js';
@@ -9,7 +10,7 @@ import {
   access, ensureUser, getAnswers, getMap, getUser, saveAnswer, saveMap, getCheckins, setCheckin, track, updateUser,
   type UserRow,
 } from './db.js';
-import { blockText, ikigaiMapText, buildActionMap, blockPoints } from './generate.js';
+import { blockText, ikigaiMapText, buildActionMap } from './generate.js';
 import { createInvoice, type Product } from './bot.js';
 
 type Env = { Variables: { user: UserRow } };
@@ -40,18 +41,19 @@ function state(u: UserRow) {
     langs: LANGS,
   };
   if (!u.birth_date) return base;
+  // расчёт остаётся на сервере: клиенту — только качества, сферы и разделы
   const m = calcMatrix(u.birth_date);
   return {
     ...base,
-    matrix: m,
-    tail: karmicTail(m),
+    profile: humanProfile(m, u.lang),
+    spheres: spherePotential(m),
     blocks: BLOCKS.map((b) => ({
       id: b.id,
       tier: b.tier,
       unlocked: hasTier(b.tier, a),
       title: b.title[u.lang],
       teaser: b.teaser[u.lang],
-      energies: blockPoints(m, b.id).map((p) => ({ key: p.key, id: p.energy, name: energy(p.energy).name[u.lang] })),
+      qualities: blockQualities(m, b.id, u.lang),
     })),
   };
 }
@@ -194,6 +196,7 @@ api.get('/today', (c) => {
     streak: streak(all, date),
     cycleDay: cycleDay(map, date),
     week,
+    spheres: sphereProgress(map, all, date),
   });
 });
 

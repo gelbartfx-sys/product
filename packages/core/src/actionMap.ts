@@ -52,10 +52,10 @@ export function todayActions(map: ActionMap, date: string, done: Checkin[]): Act
       if (days.includes(wd)) out.push(a);
     }
   }
-  // не больше 7 пунктов в день: сначала привычки, потом самые ранние задачи
+  // не больше 5 пунктов в день — экран не перегружен: сначала привычки, потом самые ранние задачи
   const habits = out.filter((a) => a.kind === 'habit');
   const tasks = out.filter((a) => a.kind === 'task');
-  return [...habits, ...tasks].slice(0, 7);
+  return [...habits, ...tasks].slice(0, 5);
 }
 
 /** Серия дней подряд, когда отмечено хотя бы одно действие (считая назад от `today`). */

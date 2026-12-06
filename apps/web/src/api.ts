@@ -1,4 +1,4 @@
-import type { ActionMap, Action, Answer, Matrix, Lang } from '@karta/core';
+import type { ActionMap, Action, Answer, Lang, SphereId, SphereProgress } from '@karta/core';
 import { tg, DEMO } from './tg';
 import { demoApi } from './demo';
 
@@ -34,7 +34,7 @@ export interface BlockInfo {
   unlocked: boolean;
   title: string;
   teaser: string;
-  energies: { key: string; id: number; name: string }[];
+  qualities: string[]; // качества человека в этом разделе — без чисел и названий
 }
 
 export interface State {
@@ -49,8 +49,8 @@ export interface State {
     remindHour: number;
   };
   prices: { ikigai: number; mapMonth: number };
-  matrix?: Matrix;
-  tail?: [number, number, number];
+  profile?: { seen: string[]; money: string[]; strengths: string[] };
+  spheres?: Record<SphereId, number>; // природная склонность по сферам, 40–95
   blocks?: BlockInfo[];
 }
 
@@ -73,6 +73,7 @@ export interface TodayDto {
   streak: number;
   cycleDay: number;
   week: { date: string; count: number }[];
+  spheres: Record<SphereId, SphereProgress>;
 }
 
 /** Ключи прогрева: по ним экраны берут данные из памяти. */

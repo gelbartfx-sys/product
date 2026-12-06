@@ -1,4 +1,5 @@
-import type { PointKey } from './matrix.js';
+import type { Matrix, PointKey } from './matrix.js';
+import { energy } from './energies.js';
 
 /**
  * Блоки разбора и ступени доступа.
@@ -23,43 +24,43 @@ export interface BlockDef {
 export const BLOCKS: BlockDef[] = [
   {
     id: 'card', tier: 'free', points: ['A'],
-    title: { ru: 'Твоя визитная карточка', en: 'Your calling card' },
-    teaser: { ru: 'Каким тебя видят люди с первой встречи и как этим пользоваться', en: 'How people see you from the first meeting and how to use it' },
+    title: { ru: 'Как тебя видят', en: 'How people see you' },
+    teaser: { ru: 'Первое впечатление, которое ты производишь, и как сделать его своей силой', en: 'The first impression you make and how to turn it into a strength' },
   },
   {
     id: 'money', tier: 'free', points: ['C2', 'money', 'C', 'balance'],
-    title: { ru: 'Денежный канал', en: 'Your money channel' },
-    teaser: { ru: 'Через какое дело к тебе легче всего приходят деньги и что их блокирует', en: 'Which work brings you money most easily and what blocks it' },
+    title: { ru: 'Где твои деньги', en: 'Where your money is' },
+    teaser: { ru: 'Через какое дело к тебе легче всего приходят деньги и что их тормозит', en: 'Which work brings you money most easily and what slows it down' },
   },
   {
     id: 'talents', tier: 'form', points: ['B', 'B2', 'B1'],
-    title: { ru: 'Канал талантов', en: 'Your talent channel' },
-    teaser: { ru: 'Твои врождённые таланты и как их развивать', en: 'Your innate talents and how to develop them' },
+    title: { ru: 'Твои таланты', en: 'Your talents' },
+    teaser: { ru: 'Что у тебя получается от природы и как это развить', en: 'What comes naturally to you and how to grow it' },
   },
   {
     id: 'comfort', tier: 'form', points: ['E'],
-    title: { ru: 'Зона комфорта', en: 'Your comfort zone' },
-    teaser: { ru: 'Где ты восстанавливаешь силы и что делать, чтобы жить в своей энергии', en: 'Where you recharge and how to live in your own energy' },
+    title: { ru: 'Где ты набираешься сил', en: 'Where you recharge' },
+    teaser: { ru: 'Что тебя наполняет и как жить в своём ритме', en: 'What fills you up and how to live at your own pace' },
   },
   {
     id: 'lesson', tier: 'form', points: ['D', 'D1', 'D2'],
-    title: { ru: 'Урок души', en: 'Your life lesson' },
-    teaser: { ru: 'Что мешает на пути к деньгам и какие потребности важно закрыть', en: 'What gets in the way of money and which needs to meet first' },
+    title: { ru: 'Что тебя тормозит', en: 'What holds you back' },
+    teaser: { ru: 'Повторяющиеся сценарии и потребности, которые важно закрыть', en: 'Repeating patterns and needs worth meeting first' },
   },
   {
     id: 'interplay', tier: 'ikigai', points: ['A', 'B', 'C', 'D', 'E'],
-    title: { ru: 'Как работают вместе твои энергии', en: 'How your energies work together' },
-    teaser: { ru: 'Связи между точками: где ты сильнее всего и где себе мешаешь', en: 'Links between points: where you are strongest and where you hold yourself back' },
+    title: { ru: 'Как сочетаются твои качества', en: 'How your strengths combine' },
+    teaser: { ru: 'Где ты сильнее всего и где сам себе мешаешь', en: 'Where you are strongest and where you get in your own way' },
   },
   {
     id: 'forecast', tier: 'ikigai', points: [],
-    title: { ru: 'Прогноз на год', en: 'Your year ahead' },
-    teaser: { ru: 'Энергии твоего текущего периода и на что опереться в этом году', en: 'The energies of your current period and what to lean on this year' },
+    title: { ru: 'Твой год', en: 'Your year' },
+    teaser: { ru: 'На что опереться в ближайшие месяцы', en: 'What to lean on in the coming months' },
   },
   {
     id: 'purpose', tier: 'ikigai', points: ['personal', 'social', 'spiritual'],
-    title: { ru: 'Предназначение', en: 'Your purpose' },
-    teaser: { ru: 'Личное, социальное и духовное предназначение', en: 'Personal, social and spiritual purpose' },
+    title: { ru: 'Ради чего', en: 'What it is all for' },
+    teaser: { ru: 'Твой смысл: для себя, для людей и для мира', en: 'Your meaning: for yourself, for people and for the world' },
   },
 ];
 
@@ -130,3 +131,23 @@ export const POINT_LABEL: Partial<Record<PointKey, { ru: string; en: string }>> 
   social: { ru: 'социальное предназначение (40–60 лет)', en: 'social purpose (40–60)' },
   spiritual: { ru: 'духовное предназначение (после 60)', en: 'spiritual purpose (after 60)' },
 };
+
+/**
+ * Человеческий профиль для интерфейса: только качества, без чисел и названий.
+ * Человек не должен видеть, на чём построен расчёт — только понятные слова о себе.
+ */
+export function blockQualities(m: Matrix, blockId: string, lang: 'ru' | 'en'): string[] {
+  const def = BLOCKS.find((b) => b.id === blockId);
+  const words = (def?.points ?? []).map((k) => energy(m[k]).plus[lang][0]);
+  return [...new Set(words)].slice(0, 3);
+}
+
+export function humanProfile(m: Matrix, lang: 'ru' | 'en') {
+  const plus = (k: PointKey, i = 0) => energy(m[k]).plus[lang][i];
+  const strengths = [...new Set([plus('B2'), plus('B'), plus('E'), plus('A', 1), plus('C2', 1)])].slice(0, 3);
+  return {
+    seen: [plus('A'), plus('A', 1)],      // как тебя видят
+    money: [plus('money'), plus('C2')],   // через что приходят деньги
+    strengths,                            // три сильные стороны
+  };
+}

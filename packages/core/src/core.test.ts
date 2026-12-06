@@ -116,3 +116,23 @@ test('трекер: привычки по дням недели и серия', 
   assert.equal(streak([{ date: '2026-12-07', actionId: 'daily' }, { date: '2026-12-08', actionId: 'daily' }], '2026-12-09'), 2);
   assert.equal(streak([{ date: '2026-12-06', actionId: 'daily' }], '2026-12-09'), 0);
 });
+
+test('сферы: склонность в диапазоне 40–95, у разных дат разный профиль', async () => {
+  const { spherePotential, sphereProgress, SPHERES } = await import('./index.js');
+  const a = spherePotential(calcMatrix('2000-01-01'));
+  const b = spherePotential(calcMatrix('1985-11-23'));
+  assert.equal(Object.keys(a).length, 8);
+  assert.ok(Object.values(a).every((v) => v >= 40 && v <= 95));
+  assert.ok(Object.values(a).includes(95) && Object.values(a).includes(40));
+  assert.notDeepEqual(a, b);
+  const map: ActionMap = {
+    goal: 'цель', startDate: '2026-12-01',
+    directions: SPHERES.map((s, i) => ({ id: `d${i}`, title: s.ru, actions: i === 1 ? [{ id: 'm1', text: 'деньги', kind: 'habit', perWeek: 7 }] : [] })),
+  };
+  const p = sphereProgress(map, [{ date: '2026-12-01', actionId: 'm1' }, { date: '2026-12-02', actionId: 'm1' }], '2026-12-02');
+  assert.equal(p.money.done, 2);
+  assert.equal(p.money.planned, 2);
+  assert.equal(p.money.pct, 100);
+  assert.equal(p.money.xp, 20);
+  assert.equal(p.work.planned, 0);
+});
