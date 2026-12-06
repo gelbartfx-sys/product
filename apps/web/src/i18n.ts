@@ -8,16 +8,16 @@ import type { Lang, Level, Load } from '@karta/core';
  */
 const ru = {
   appName: 'Карта потенциала',
+  // AIDA: внимание — заголовок, интерес — вопрос, желание — два сегмента, действие — кнопка
   offer: {
-    title: 'Посмотри, на что ты способен на самом деле',
-    sub: 'Всё нужное для твоего пути в тебе уже есть. За 10 минут увидишь свои сильные стороны и поймёшь, туда ли ты сейчас идёшь.',
+    title: 'Всё уже есть в тебе. Осталось увидеть путь',
+    sub: 'Туда ли ты идёшь? Проверим за 10 минут.',
     who: [
-      ['briefcase', 'Своё дело уже есть', 'Найдёшь точки роста и поймёшь, что тормозит'],
-      ['compass', 'Ищешь, чем заняться', 'Увидишь, где тебе реализоваться'],
-    ] as [string, string, string][],
-    facts: [['10', 'минут'], ['9', 'вопросов'], ['3', 'шага']] as [string, string][],
+      ['briefcase', 'Есть своё дело — найдёшь, где расти'],
+      ['compass', 'Ищешь себя — увидишь своё направление'],
+    ] as [string, string][],
     cta: 'Собрать мою карту',
-    note: 'Бесплатно и без регистрации',
+    note: 'Бесплатно · 9 вопросов',
   },
   bridge: {
     title: 'Три шага до твоей карты',
@@ -194,15 +194,14 @@ type Dict = typeof ru;
 const en: Dict = {
   appName: 'Potential Map',
   offer: {
-    title: 'See what you are really capable of',
-    sub: 'Everything your path needs is already in you. In 10 minutes you will see your strengths and whether you are heading the right way.',
+    title: 'It is all already in you. Now see your path',
+    sub: 'Are you heading the right way? Find out in 10 minutes.',
     who: [
-      ['briefcase', 'You already have your thing', 'Find your growth points and what holds you back'],
-      ['compass', 'Looking for what to do', 'See where you can realize yourself'],
+      ['briefcase', 'Have your own thing — find where to grow'],
+      ['compass', 'Searching for yourself — see your direction'],
     ],
-    facts: [['10', 'minutes'], ['9', 'questions'], ['3', 'steps']],
     cta: 'Build my map',
-    note: 'Free, no sign-up',
+    note: 'Free · 9 questions',
   },
   bridge: {
     title: 'Three steps to your map',

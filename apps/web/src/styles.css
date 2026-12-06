@@ -74,7 +74,7 @@ button, .opt, .todo-row, [role='switch'] { touch-action: manipulation; user-sele
 }
 @keyframes window-in { from { opacity: 0; transform: translateY(14px) scale(.97); } }
 
-.scroller { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.scroller { flex: 1; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .scroller::-webkit-scrollbar { display: none; }
 .screen, .sheet { padding: 6px 14px 40px; }
 
@@ -113,7 +113,8 @@ button, .opt, .todo-row, [role='switch'] { touch-action: manipulation; user-sele
 @keyframes sheet-in { from { opacity: 0; transform: translateX(36px); } }
 
 /* смена раздела: старый уходит со сдвигом и размытием, новый въезжает по направлению */
-.view { view-transition-name: view; }
+.view { view-transition-name: view; flex: 1 0 auto; display: flex; flex-direction: column; }
+.view > .screen, .view > .sheet { flex: 1 0 auto; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 ::view-transition-old(view) { animation: view-out .23s var(--ease) both; }
 ::view-transition-new(view) { animation: view-in .45s var(--ease) both; }
@@ -271,8 +272,8 @@ legend { font-size: 13.5px; font-weight: 600; margin-bottom: 8px; color: var(--s
 .dots span.half { background: rgba(255, 255, 255, .25); }
 
 /* оффер: повторяет обещание из ролика */
-.offer { display: flex; flex-direction: column; padding-top: 4px; }
-.offer h1 { text-align: center; font-size: 28px; }
+.offer { display: flex; flex-direction: column; justify-content: center; padding-top: 4px; padding-bottom: 56px; }
+.offer h1 { text-align: center; font-size: 30px; }
 .offer .lead { text-align: center; }
 .center-k { align-self: center; color: var(--green); }
 .road { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 8px; }
@@ -391,7 +392,7 @@ legend { font-size: 13.5px; font-weight: 600; margin-bottom: 8px; color: var(--s
 
 /* оффер и мост */
 .who { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-.who-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px;
+.who-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; font-size: 15px; line-height: 1.3; border-radius: 16px;
   background: linear-gradient(150deg, rgba(62, 240, 160, .08), rgba(255, 255, 255, .03) 70%); box-shadow: inset 0 0 0 1px var(--mint-line); }
 .who-row .mt-ico { width: 32px; height: 32px; border-radius: 10px; flex: none; }
 .road-body { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 1px; }

@@ -71,17 +71,16 @@ export function Offer({ onStart }: { onStart: () => void }) {
       <div className="hero-orb tile-in" style={st(0)}><span className="orb huge" /></div>
       <h1 className="tile-in" style={st(1)}>{o.title}</h1>
       <p className="lead tile-in" style={st(2)}>{o.sub}</p>
-      <Facts items={o.facts.map(([v, l]) => [<Count key={l} value={v} />, l])} i0={3} />
       <div className="who">
-        {o.who.map(([icon, title, text], i) => (
-          <div key={title} className="who-row tile-in" style={st(i + 6)}>
+        {o.who.map(([icon, text], i) => (
+          <div key={text} className="who-row tile-in" style={st(i + 3)}>
             <span className="mt-ico mint"><Icon name={icon} size={16} /></span>
-            <span className="road-body"><b>{title}</b><span>{text}</span></span>
+            <b>{text}</b>
           </div>
         ))}
       </div>
-      <button className="btn primary wide tile-in" style={st(9)} onClick={() => { haptic(); void api.event('offer_cta'); setPhase('bridge'); scrollTop(); }}>{o.cta}</button>
-      <p className="note center tile-in" style={st(10)}>{o.note}</p>
+      <button className="btn primary wide tile-in" style={st(5)} onClick={() => { haptic(); void api.event('offer_cta'); setPhase('bridge'); scrollTop(); }}>{o.cta}</button>
+      <p className="note center tile-in" style={st(6)}>{o.note}</p>
     </div>
   );
 }
