@@ -390,9 +390,10 @@ legend { font-size: 13.5px; font-weight: 600; margin-bottom: 8px; color: var(--s
 .tile .fact { background: rgba(255, 255, 255, .04); }
 
 /* оффер и мост */
-.points { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 6px; }
-.points li { display: flex; align-items: center; gap: 10px; font-weight: 550; padding: 4px 4px; }
-.points .ico { color: var(--mint); }
+.who { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.who-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px;
+  background: linear-gradient(150deg, rgba(62, 240, 160, .08), rgba(255, 255, 255, .03) 70%); box-shadow: inset 0 0 0 1px var(--mint-line); }
+.who-row .mt-ico { width: 32px; height: 32px; border-radius: 10px; flex: none; }
 .road-body { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 1px; }
 .road-body span { font-size: 13px; color: var(--muted); font-weight: 400; }
 .chip-time { flex: none; font-size: 11.5px; font-weight: 600; color: var(--soft); background: rgba(255, 255, 255, .07); padding: 3px 8px; border-radius: 99px; }

@@ -10,8 +10,11 @@ const ru = {
   appName: 'Карта потенциала',
   offer: {
     title: 'Посмотри, на что ты способен на самом деле',
-    sub: 'За 10 минут: твоя карта потенциала и направление, куда расти',
-    points: ['Три твои сильные стороны', 'Зона роста', 'Направление, куда двигаться'],
+    sub: 'Всё нужное для твоего пути в тебе уже есть. За 10 минут увидишь свои сильные стороны и поймёшь, туда ли ты сейчас идёшь.',
+    who: [
+      ['briefcase', 'Своё дело уже есть', 'Найдёшь точки роста и поймёшь, что тормозит'],
+      ['compass', 'Ищешь, чем заняться', 'Увидишь, где тебе реализоваться'],
+    ] as [string, string, string][],
     facts: [['10', 'минут'], ['9', 'вопросов'], ['3', 'шага']] as [string, string][],
     cta: 'Собрать мою карту',
     note: 'Бесплатно и без регистрации',
@@ -192,8 +195,11 @@ const en: Dict = {
   appName: 'Potential Map',
   offer: {
     title: 'See what you are really capable of',
-    sub: 'In 10 minutes: your potential map and the direction to grow in',
-    points: ['Your three strengths', 'Your growth zone', 'The direction to move in'],
+    sub: 'Everything your path needs is already in you. In 10 minutes you will see your strengths and whether you are heading the right way.',
+    who: [
+      ['briefcase', 'You already have your thing', 'Find your growth points and what holds you back'],
+      ['compass', 'Looking for what to do', 'See where you can realize yourself'],
+    ],
     facts: [['10', 'minutes'], ['9', 'questions'], ['3', 'steps']],
     cta: 'Build my map',
     note: 'Free, no sign-up',
