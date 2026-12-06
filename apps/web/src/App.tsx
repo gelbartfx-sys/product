@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import type { JourneyAction, Stage } from '@karta/core';
-import { api, ApiError, type Product, type State } from './api';
+import { api, ApiError, upgradeLogin, type Product, type State } from './api';
 import { Ctx, scrollTop, type AppCtx, type MenuSection } from './ctx';
 import { DICT } from './i18n';
-import { DEMO, firstName, haptic, openInvoice, tg } from './tg';
+import { DEMO, haptic, openInvoice, tg } from './tg';
+import { currentSubscription } from './pwa';
+import { Avatar } from './screens/Device';
 import { demoCreator, demoFill, demoReset, demoSetCreator, demoShiftDays } from './demo';
 import { Icon, Spinner } from './components';
 import { Buddy } from './buddy';
@@ -57,7 +59,8 @@ export function App() {
   const [offer, setOffer] = useState(true);
   const [held, setHeld] = useState<Stage | null>(null);
   const [toast, setToast] = useState('');
-  const [menu, setMenu] = useState<MenuSection | null>(null);
+  // ?install=1 — пришли из Telegram за значком: сразу раздел «Значок на экран»
+  const [menu, setMenu] = useState<MenuSection | null>(() => (new URLSearchParams(location.search).has('install') ? 'install' : null));
   const shown = useRef<Stage | null>(null);
 
   /** Новое состояние с сервера. Если шаг сменился — переход по направлению пути. */
@@ -85,7 +88,12 @@ export function App() {
   const start = useCallback(() => {
     setNeedLogin(false);
     refresh()
-      .then(() => void api.event('open', { src: new URLSearchParams(location.search).get('src') }))
+      .then((s) => {
+        void api.event('open', { src: new URLSearchParams(location.search).get('src') });
+        void upgradeLogin();
+        // уведомления на этом устройстве уже включены — напомним серверу подписку (браузер мог её обновить)
+        if (s.caps.push) void currentSubscription().then((sub) => sub && api.pushOn(sub).catch(() => undefined));
+      })
       // в обычном браузере без входа — экран «Войти через Telegram»
       .catch((e) => (e instanceof ApiError && e.status === 401 && !tg && !DEMO ? setNeedLogin(true) : setFailed(true)));
   }, [refresh]);
@@ -160,14 +168,19 @@ export function App() {
     </>
   );
 
-  if (failed) return shell(<div className="screen"><p className="note center">Error. Reopen the app.</p></div>);
+  if (failed) {
+    const ru = navigator.language?.toLowerCase().startsWith('ru');
+    const text = navigator.onLine ? (ru ? 'Не получилось загрузить. Открой приложение ещё раз.' : 'Could not load. Reopen the app.')
+      : (ru ? 'Нет интернета. Как появится — открой iki снова.' : 'No internet. Open iki again once you are online.');
+    return shell(<div className="screen"><p className="note center">{text}</p><button className="btn ghost wide" onClick={() => { setFailed(false); start(); }}>{ru ? 'Повторить' : 'Retry'}</button></div>);
+  }
   if (needLogin) return shell(<Login onDone={start} />);
   if (!ctx) return shell(<div className="screen"><Spinner label="" /></div>);
 
   const stage: Stage = held ?? ctx.state.journey.stage;
   shown.current = stage;
   const ru = ctx.state.user.lang === 'ru';
-  const name = firstName();
+  const canMenu = !showOffer && !!ctx.state.user.birthDate;
 
   const switchLang = async () => {
     haptic();
@@ -207,8 +220,8 @@ export function App() {
             </div>
             <div className="row gap">
               <button className="pill lang" onClick={switchLang}>{ru ? 'EN' : 'RU'}</button>
-              {name && <span className="avatar" title={name}>{name[0]}</span>}
-              {!showOffer && ctx.state.user.birthDate && (
+              <Avatar onClick={canMenu ? () => transition(1, () => { setCoach(null); setMenu('account'); scrollTop(); }) : undefined} />
+              {canMenu && (
                 <button className={menu || coach ? 'icon-btn on' : 'icon-btn'} aria-label={t.menu.open}
                   onClick={() => { haptic(); if (coach) closeCoach(); else if (menu) closeMenu(); else openMenu('root'); }}>
                   <Icon name={menu || coach ? 'close' : 'menu'} size={18} />

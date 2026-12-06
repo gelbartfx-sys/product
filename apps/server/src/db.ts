@@ -48,6 +48,8 @@ export interface UserRow {
   news: number;
   coach_until: string | null;
   coach_memo: string | null;
+  tg_photo: string | null;
+  remind_tg: number;
 }
 
 export function getUser(id: number) {
@@ -61,7 +63,7 @@ export async function ensureUser(id: number, lang: Lang, source?: string | null)
 }
 
 const UPDATABLE = ['lang', 'birth_date', 'consent_at', 'form_json', 'form_done', 'ikigai_paid', 'sub_until', 'tz_offset', 'remind_hour', 'last_remind', 'journey_json', 'goal_passes', 'plan_active',
-  'tg_name', 'tg_username', 'name', 'gender', 'city', 'email', 'phone', 'contacts_consent_at', 'news', 'coach_until', 'coach_memo'] as const;
+  'tg_name', 'tg_username', 'name', 'gender', 'city', 'email', 'phone', 'contacts_consent_at', 'news', 'coach_until', 'coach_memo', 'tg_photo', 'remind_tg'] as const;
 type Updatable = (typeof UPDATABLE)[number];
 
 export async function updateUser(id: number, patch: Partial<Pick<UserRow, Updatable>>) {
@@ -159,11 +161,53 @@ export async function clearCoach(userId: number) {
   await updateUser(userId, { coach_memo: null });
 }
 
+/* ---------- пуш-уведомления ---------- */
+
+export interface PushSub { endpoint: string; user_id: number; p256dh: string; auth: string }
+
+/** Подписка устройства. Один браузер — одна подписка; у человека храним не больше 10 последних устройств. */
+export async function addPushSub(userId: number, s: { endpoint: string; p256dh: string; auth: string }) {
+  await db().run(`INSERT INTO push_subs (endpoint, user_id, p256dh, auth) VALUES (?, ?, ?, ?)
+    ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth`, s.endpoint, userId, s.p256dh, s.auth);
+  await db().run(`DELETE FROM push_subs WHERE user_id = ? AND endpoint NOT IN
+    (SELECT endpoint FROM push_subs WHERE user_id = ? ORDER BY created_at DESC LIMIT 10)`, userId, userId);
+}
+
+export function pushSubs(userId: number) {
+  return db().all<PushSub>('SELECT endpoint, user_id, p256dh, auth FROM push_subs WHERE user_id = ?', userId);
+}
+
+export async function pushCount(userId: number) {
+  return (await db().first<{ n: number }>('SELECT COUNT(*) AS n FROM push_subs WHERE user_id = ?', userId))?.n ?? 0;
+}
+
+/** userId — удалить только свою подписку (запрос из приложения); без него — подписка истекла (ответ службы пушей). */
+export function deletePushSub(endpoint: string, userId?: number) {
+  return userId === undefined
+    ? db().run('DELETE FROM push_subs WHERE endpoint = ?', endpoint)
+    : db().run('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?', endpoint, userId);
+}
+
+/* ---------- вход через бота (установленное приложение) ---------- */
+
+/** Человек подтвердил вход кнопкой в боте. Старые коды заодно чистим. */
+export async function confirmLoginCode(code: string, userId: number) {
+  await db().run("DELETE FROM login_codes WHERE created_at < datetime('now', '-1 day')");
+  await db().run('INSERT OR IGNORE INTO login_codes (code, user_id) VALUES (?, ?)', code, userId);
+}
+
+/** Код подтверждён не позже 10 минут назад — отдаём id один раз и удаляем код. */
+export async function takeLoginCode(code: string) {
+  const r = await db().first<{ user_id: number }>("SELECT user_id FROM login_codes WHERE code = ? AND created_at >= datetime('now', '-10 minutes')", code);
+  if (r) await db().run('DELETE FROM login_codes WHERE code = ?', code);
+  return r?.user_id ?? null;
+}
+
 /**
- * Удалить аккаунт по просьбе человека: профиль, путь, ответы, разборы, переписку, события.
+ * Удалить аккаунт по просьбе человека: профиль, путь, ответы, разборы, переписку, события, подписки на уведомления.
  * Записи об оплатах остаются — это финансовый учёт, в них только id и сумма.
  */
 export async function deleteUser(id: number) {
-  for (const t of ['answers', 'readings', 'coach_messages', 'events']) await db().run(`DELETE FROM ${t} WHERE user_id = ?`, id);
+  for (const t of ['answers', 'readings', 'coach_messages', 'events', 'push_subs', 'login_codes']) await db().run(`DELETE FROM ${t} WHERE user_id = ?`, id);
   await db().run('DELETE FROM users WHERE id = ?', id);
 }

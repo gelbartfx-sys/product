@@ -2,7 +2,7 @@
 # Выкладка в Cloudflare (Workers + D1, бесплатно) одной командой — и в первый раз, и при каждом обновлении:
 #   bash scripts/deploy.sh
 # Что делает: вход в Cloudflare (если нужно) → база D1 → сборка и выкладка → токен бота (спросит один раз,
-# ввод не отображается, хранится только секретом в Cloudflare) → привязка бота к адресу приложения.
+# ввод не отображается, хранится только секретом в Cloudflare) и ключ пуш-уведомлений (создаст сам) → привязка бота.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CONF="$ROOT/wrangler.toml"
@@ -46,8 +46,17 @@ if ! grep -q "^WEBAPP_URL = \"$URL\"" "$CONF"; then
   W deploy >/dev/null
 fi
 
-echo "5/6 Токен бота"
-W secret list 2>/dev/null | grep -q '"BOT_TOKEN"' || ask_token
+echo "5/6 Токен бота и ключ уведомлений"
+# список секретов не получен — ничего не перезаписываем (иначе новый ключ отписал бы все устройства)
+SECRETS="$(W secret list 2>/dev/null)" || { echo "Не получил список секретов Cloudflare — запусти скрипт ещё раз"; exit 1; }
+printf '%s' "$SECRETS" | grep -q '"BOT_TOKEN"' || ask_token
+# ключ пуш-уведомлений (VAPID) создаётся один раз здесь же и сразу уходит секретом в Cloudflare;
+# менять его нельзя — все подписанные устройства перестанут получать уведомления
+if ! printf '%s' "$SECRETS" | grep -q '"VAPID_KEY"'; then
+  node -e 'crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign"]).then(k=>crypto.subtle.exportKey("jwk",k.privateKey)).then(j=>process.stdout.write(JSON.stringify({kty:j.kty,crv:j.crv,x:j.x,y:j.y,d:j.d})))' \
+    | W secret put VAPID_KEY >/dev/null
+  echo "Ключ уведомлений создан"
+fi
 
 echo "6/6 Привязка бота к приложению"
 # Telegram не принял токен (перевыпущен или вставлен не тот) — спросим заново

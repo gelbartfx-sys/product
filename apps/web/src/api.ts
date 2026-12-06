@@ -4,6 +4,7 @@ import { demoApi } from './demo';
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 const LOGIN_KEY = 'iki-login';
+const SESSION_KEY = 'iki-session';
 
 /** Вход на сайте через Telegram: поля, подписанные Telegram, хранятся в браузере и проверяются сервером. */
 export function saveLogin(fields: Record<string, string | number>) {
@@ -15,9 +16,32 @@ let memLogin = '';
 function login() {
   try { return localStorage.getItem(LOGIN_KEY) ?? memLogin; } catch { return memLogin; }
 }
+
+/**
+ * Токен входа на год (сервер подписывает его после входа через Telegram или подтверждения в боте).
+ * С ним сайт и приложение со значка не просят войти снова, пока человек сам не выйдет.
+ */
+let memSession = '';
+export function saveSession(token: string) {
+  memSession = token;
+  try {
+    localStorage.setItem(SESSION_KEY, token);
+    localStorage.removeItem(LOGIN_KEY); // поля входа больше не нужны: дальше хватает токена
+  } catch { /* приватный режим: вход до перезагрузки */ }
+}
+function session() {
+  try { return localStorage.getItem(SESSION_KEY) ?? memSession; } catch { return memSession; }
+}
+/** Вошёл на сайте раньше, когда токена ещё не было, — обменять поля входа Telegram на токен на год. */
+export async function upgradeLogin() {
+  if (tg || DEMO || session() || !login()) return;
+  try { saveSession((await req<{ token: string }>('POST', '/session')).token); } catch { /* попробуем при следующем запуске */ }
+}
+
 export function logout() {
-  try { localStorage.removeItem(LOGIN_KEY); } catch { /* нечего удалять */ }
+  try { localStorage.removeItem(LOGIN_KEY); localStorage.removeItem(SESSION_KEY); } catch { /* нечего удалять */ }
   memLogin = '';
+  memSession = '';
 }
 
 function authHeader() {
@@ -25,6 +49,8 @@ function authHeader() {
   // локальная разработка в обычном браузере: сервер запущен с DEV_AUTH=1, пользователь из ?dev=<id>
   const dev = new URLSearchParams(location.search).get('dev');
   if (dev) return `tma dev:${dev}`;
+  const t = session();
+  if (t) return `tgs ${t}`;
   const l = login();
   return l ? `tgl ${l}` : '';
 }
@@ -56,12 +82,14 @@ export interface State {
   user: {
     lang: Lang; birthDate: string | null; consent: boolean; paid: boolean; subUntil: string | null; passes: number; remindHour: number; account: Account;
     coach: boolean; coachUntil: string | null;
+    /** напоминать и сообщением бота; на скольких устройствах включены пуш-уведомления */
+    remindTg: boolean; pushDevices: number;
   };
   price: number;      // подписка, звёзд в месяц
   priceGoal: number;  // одна цель, звёзд разово
   priceCoach: number; // подписка с Ики, звёзд в месяц
   /** Что умеет Ики на этом сервере: писать ответы, говорить голосом, слушать голос. */
-  caps: { chat: boolean; voice: boolean; listen: boolean };
+  caps: { chat: boolean; voice: boolean; listen: boolean; push: string };
   journey: JourneyView;
 }
 
@@ -93,9 +121,9 @@ async function coachSend(text: string, onText: (delta: string) => void, opts: Co
       const line = buf.slice(0, i).trim();
       buf = buf.slice(i + 1);
       if (!line) continue;
-      const m = JSON.parse(line) as { t?: string; done?: boolean; memo?: boolean; error?: string };
+      const m = JSON.parse(line) as { t?: string; done?: boolean; memo?: boolean; error?: string; detail?: string };
       if (m.t) onText(m.t);
-      if (m.error) throw new ApiError(502, { error: m.error });
+      if (m.error) throw new ApiError(502, { error: m.error, message: m.detail });
       if (m.done) result = { memo: !!m.memo };
     }
     if (done) break;
@@ -125,7 +153,7 @@ async function stt(audio: Blob): Promise<string> {
 
 /** Аккаунт: вход через Telegram, остальное человек заполняет сам. */
 export interface Account {
-  tgName: string | null; tgUsername: string | null;
+  tgName: string | null; tgUsername: string | null; tgPhoto: string | null;
   name: string | null; gender: string | null; city: string | null; email: string | null; phone: string | null;
   contactsConsent: boolean; news: boolean;
 }
@@ -138,7 +166,7 @@ export function localDate(d = new Date()) {
 
 const realApi = {
   state: () => req<State>('GET', `/state?date=${localDate()}`),
-  profile: (p: { birthDate?: string; consent?: boolean; lang?: Lang; remindHour?: number }) =>
+  profile: (p: { birthDate?: string; consent?: boolean; lang?: Lang; remindHour?: number; remindTg?: boolean }) =>
     req<State>('POST', '/profile', { ...p, tzOffset: -new Date().getTimezoneOffset(), date: localDate() }),
   act: (action: JourneyAction) => req<State>('POST', '/journey', { action, date: localDate() }),
   invoice: (product: Product) => req<{ link: string }>('POST', '/invoice', { product }),
@@ -153,6 +181,15 @@ const realApi = {
   tts,
   stt,
   config: () => fetch(`${BASE}/api/config`).then((r) => r.json() as Promise<{ botUsername: string | null }>),
+  /** Токен входа на год — после входа через Telegram на сайте. */
+  session: () => req<{ token: string }>('POST', '/session'),
+  /** Подтвердил ли человек вход в боте (вход в приложении со значка). */
+  loginPoll: (code: string) => fetch(`${BASE}/api/login/poll`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }),
+  }).then((r) => parse<{ token?: string; pending?: boolean }>(r)),
+  pushOn: (subscription: PushSubscriptionJSON) => req<{ ok: boolean; devices: number }>('POST', '/push', { subscription }),
+  pushOff: (endpoint: string) => req<{ ok: boolean; devices: number }>('DELETE', '/push', { endpoint }),
+  pushTest: () => req<{ sent: number; failed: number; devices: number }>('POST', '/push/test'),
 };
 
 /** В демо-сборке (vite --mode demo) тот же путь считается в браузере — без сервера и Telegram. */

@@ -44,25 +44,50 @@ export async function* chat(system: string, messages: Msg[], maxTokens = 450): A
     return;
   }
   if (!ai) throw new Error('model_disabled');
+  // основная модель; не ответила или ответ пустой — запасная, тоже бесплатная (Workers AI)
+  let shown = false;
+  let lastErr: unknown = null;
+  for (const model of [config.coachModel, FALLBACK_MODEL]) {
+    try {
+      for await (const t of workersChat(model, system, messages, maxTokens)) {
+        if (t.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim()) shown = true;
+        yield t;
+      }
+      if (shown) return;
+      lastErr = new Error(`empty_reply_${model}`);
+    } catch (e) {
+      lastErr = e;
+      if (shown) throw e; // текст уже пошёл — второй ответ поверх не начинаем
+    }
+    console.error('coach model failed', model, (lastErr as Error).message);
+  }
+  throw lastErr ?? new Error('model_failed');
+}
+
+/** Запасная модель: без «размышлений», хорошо пишет по-русски. */
+const FALLBACK_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+
+async function* workersChat(model: string, system: string, messages: Msg[], maxTokens: number): AsyncGenerator<string> {
   const msgs = messages.map((m) => ({ ...m }));
   // Qwen3 по умолчанию сначала «размышляет» — для живого разговора это лишняя задержка
-  if (/qwen3/i.test(config.coachModel) && msgs.length) msgs[msgs.length - 1].content += ' /no_think';
-  const out = await ai.run(config.coachModel, {
+  if (/qwen3/i.test(model) && msgs.length) msgs[msgs.length - 1].content += ' /no_think';
+  const out = await ai!.run(model, {
     messages: [{ role: 'system', content: system }, ...msgs],
     max_tokens: maxTokens, temperature: 0.6, stream: true,
   });
   if (out instanceof ReadableStream) {
     for await (const j of sse(out as ReadableStream<Uint8Array>)) {
-      // у разных моделей Workers AI разный формат кусочка: { response } или OpenAI-стиль { choices[0].delta.content }
-      const e = j as { response?: string; choices?: { delta?: { content?: string } }[] };
-      const t = e.response ?? e.choices?.[0]?.delta?.content;
-      if (t) yield t;
+      // у разных моделей Workers AI разный формат кусочка: { response } или OpenAI-стиль { choices[0].delta.content };
+      // размышления (reasoning_content) человеку не показываем
+      const e = j as { response?: unknown; choices?: { delta?: { content?: unknown } }[] };
+      const t = typeof e.response === 'string' ? e.response : e.choices?.[0]?.delta?.content;
+      if (typeof t === 'string' && t) yield t;
     }
     return;
   }
-  const r = out as { response?: string; choices?: { message?: { content?: string } }[] } | string;
-  const t = typeof r === 'string' ? r : r.response ?? r.choices?.[0]?.message?.content ?? '';
-  if (t) yield t;
+  const r = out as { response?: unknown; choices?: { message?: { content?: unknown } }[] } | string;
+  const t = typeof r === 'string' ? r : typeof r.response === 'string' ? r.response : r.choices?.[0]?.message?.content;
+  if (typeof t === 'string' && t) yield t;
 }
 
 /** Разбор потока server-sent events: строки `data: {...}`. */

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COACH_SUGGESTIONS, coachGreeting, voiceGreeting } from '@karta/core';
-import { api, type CoachMessage } from '../api';
+import { api, ApiError, type CoachMessage } from '../api';
 import { useApp } from '../ctx';
 import { Count, Icon, Sheet, st } from '../components';
 import { Buddy } from '../buddy';
@@ -144,7 +144,9 @@ function Chat({ prefill }: { prefill?: string }) {
     } catch (e) {
       haptic('error');
       const status = (e as { status?: number }).status;
-      setError(status === 429 ? c.limit : status === 503 ? c.disabled : c.failed);
+      // причина мелким шрифтом — чтобы по снимку экрана было видно, что сломалось
+      const why = e instanceof ApiError && e.body.message ? ` (${e.body.message})` : '';
+      setError(status === 429 ? c.limit : status === 503 ? c.disabled : c.failed + why);
       setMsgs((m) => (m[m.length - 1]?.role === 'assistant' && !m[m.length - 1].text ? m.slice(0, -1) : m));
     } finally {
       setBusy(false);

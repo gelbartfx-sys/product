@@ -22,8 +22,13 @@ export function nodeSqlite(file: string, migrationsDir: string): Sql {
       ['coach_until', 'TEXT'], ['coach_memo', 'TEXT'],
     ] as const) if (!cols.has(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
   }
+  // каждый файл миграции — один раз, как в D1 (первый файл идемпотентен: в старых базах он просто отметится)
+  db.exec('CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY)');
+  const applied = new Set((db.prepare('SELECT name FROM _migrations').all() as { name: string }[]).map((r) => r.name));
   for (const f of fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort()) {
+    if (applied.has(f)) continue;
     db.exec(fs.readFileSync(path.join(migrationsDir, f), 'utf8'));
+    db.prepare('INSERT INTO _migrations (name) VALUES (?)').run(f);
   }
 
   return {

@@ -739,3 +739,23 @@ a.btn { display: block; text-align: center; text-decoration: none; }
   background: var(--tile); box-shadow: inset 0 0 0 1px var(--stroke); }
 .call-text { position: absolute; left: 14px; top: 8px; display: inline-flex; align-items: center; gap: 6px; }
 .call { position: relative; }
+
+/* аватар из Telegram: фото или буква; по касанию — аккаунт */
+img.avatar { display: block; object-fit: cover; background: var(--tile); }
+.avatar-btn { padding: 0; border-radius: 50%; line-height: 0; transition: transform .25s var(--spring); }
+.avatar-btn:active { transform: scale(.9); }
+.account-head .avatar { width: 40px; height: 40px; font-size: 16px; flex: none; }
+
+/* значок на экран и уведомления */
+.dev-card { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.dev-card .btn.wide { margin-top: 8px; }
+.dev-card.center { align-items: center; text-align: center; }
+.btn .ico, a.btn .ico { vertical-align: -3px; margin-right: 8px; }
+.steps { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.steps li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--tile); box-shadow: inset 0 0 0 1px var(--stroke); font-size: 14.5px; }
+.steps .mt-ico { flex: none; }
+.note.ok { color: var(--mint); }
+.note.ok .ico { vertical-align: -3px; }
+.consent .road-body b { color: var(--text); font-size: 14.5px; font-weight: 600; }
+.link-row.center { justify-content: center; text-align: center; color: var(--soft); font-size: 14px; }
+.login-guide { margin-top: 18px; }

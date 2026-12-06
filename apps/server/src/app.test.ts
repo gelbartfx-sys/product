@@ -1,0 +1,148 @@
+// Приложение со значком без сети: вход через бота, фото из Telegram, пуш-подписки, шифрование и напоминание пушем.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs';
+import { applyEnv } from './config.js';
+import { useSql, ensureUser, updateUser, saveJourney, getUser, confirmLoginCode, pushSubs } from './db.js';
+import { nodeSqlite } from './sqlite.js';
+import { api, publicApi } from './api.js';
+import { signSession, verifySession } from './auth.js';
+import { b64u, encryptPush, validSubscription } from './webpush.js';
+import { runReminders } from './reminders.js';
+import { apply, emptyJourney, TEST_BLOCKS, type JourneyAction, type JourneyData } from '@karta/core';
+
+const TOKEN = '123456:test-token';
+const vapid = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']);
+const jwk = await crypto.subtle.exportKey('jwk', vapid.privateKey);
+applyEnv({ BOT_TOKEN: TOKEN, WEBAPP_URL: 'https://iki.test', DEV_AUTH: '1', VAPID_KEY: JSON.stringify({ kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y, d: jwk.d }) });
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iki-app-'));
+const migrations = new URL('../migrations', import.meta.url).pathname;
+useSql(nodeSqlite(path.join(dir, 't.db'), migrations));
+
+const json = (body: unknown) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const auth = (h: string, init: RequestInit = {}) => ({ ...init, headers: { ...(init.headers as Record<string, string>), authorization: h } });
+
+test('миграции применяются один раз: повторный запуск базы не падает', () => {
+  assert.doesNotThrow(() => nodeSqlite(path.join(dir, 't.db'), migrations));
+});
+
+test('токен входа: подпись, подделка и срок', () => {
+  const t = signSession(42)!;
+  assert.equal(verifySession(t)?.user.id, 42);
+  assert.equal(verifySession(t.replace(/^42\./, '43.')), null);
+  assert.equal(verifySession(t.slice(0, -2) + (t.endsWith('AA') ? 'BB' : 'AA')), null);
+  assert.equal(verifySession(signSession(42, -1)!), null);
+});
+
+test('вход через бота: код подтверждается один раз, потом токен работает в API', async () => {
+  const code = b64u.encode(crypto.randomBytes(16));
+  let r = await (await publicApi.request('/login/poll', json({ code }))).json();
+  assert.deepEqual(r, { pending: true });
+  await ensureUser(7, 'ru');
+  await confirmLoginCode(code, 7);
+  r = await (await publicApi.request('/login/poll', json({ code }))).json();
+  assert.ok(r.token);
+  // второй раз тот же код не сработает
+  assert.deepEqual(await (await publicApi.request('/login/poll', json({ code }))).json(), { pending: true });
+  assert.equal((await publicApi.request('/login/poll', json({ code: 'short' }))).status, 400);
+  const st = await api.request('/state', auth(`tgs ${r.token}`));
+  assert.equal(st.status, 200);
+});
+
+test('фото из Telegram: сохраняется со входа на сайте, вход по токену его не стирает', async () => {
+  const fields: Record<string, string> = { id: '8', first_name: 'Илья', username: 'tester', photo_url: 'https://t.me/i/userpic/320/abc.jpg', auth_date: String(Math.floor(Date.now() / 1000)) };
+  const check = Object.keys(fields).sort().map((k) => `${k}=${fields[k]}`).join('\n');
+  const hash = crypto.createHmac('sha256', crypto.createHash('sha256').update(TOKEN).digest()).update(check).digest('hex');
+  const s1 = await (await api.request('/state', auth(`tgl ${new URLSearchParams({ ...fields, hash })}`))).json();
+  assert.equal(s1.user.account.tgPhoto, 'https://t.me/i/userpic/320/abc.jpg');
+  assert.equal(s1.user.account.tgName, 'Илья');
+  const s2 = await (await api.request('/state', auth(`tgs ${signSession(8)}`))).json();
+  assert.equal(s2.user.account.tgPhoto, 'https://t.me/i/userpic/320/abc.jpg');
+  assert.equal(s2.user.account.tgName, 'Илья');
+  assert.equal(s2.caps.push.length, 87); // открытый ключ VAPID: 65 байт в base64url
+});
+
+/** Устройство: ключ и секрет, как у браузера, и расшифровка тела пуша по RFC 8291 — отдельно от кода сервера. */
+async function device() {
+  const keys = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const pub = new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey));
+  const secret = crypto.randomBytes(16);
+  const hk = async (salt: Uint8Array, ikm: Uint8Array, info: string | Uint8Array, n: number) =>
+    new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info: typeof info === 'string' ? Buffer.from(info + '\0') : info },
+      await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), n * 8));
+  return {
+    sub: { endpoint: `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`, keys: { p256dh: b64u.encode(pub), auth: b64u.encode(secret) } },
+    async open(body: Uint8Array) {
+      const salt = body.slice(0, 16);
+      const rs = new DataView(body.buffer, body.byteOffset).getUint32(16);
+      const idlen = body[20];
+      const asPub = body.slice(21, 21 + idlen);
+      const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: await crypto.subtle.importKey('raw', asPub, { name: 'ECDH', namedCurve: 'P-256' }, false, []) }, keys.privateKey, 256));
+      const ikm = await hk(secret, shared, Buffer.concat([Buffer.from('WebPush: info\0'), pub, asPub]), 32);
+      const key = await crypto.subtle.importKey('raw', await hk(salt, ikm, 'Content-Encoding: aes128gcm', 16), 'AES-GCM', false, ['decrypt']);
+      const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: await hk(salt, ikm, 'Content-Encoding: nonce', 12) }, key, body.slice(21 + idlen)));
+      assert.equal(rs, 4096);
+      assert.equal(plain.at(-1), 2); // разделитель последней записи
+      return JSON.parse(Buffer.from(plain.slice(0, -1)).toString());
+    },
+  };
+}
+
+test('шифрование пуша читается устройством', async () => {
+  const d = await device();
+  const body = await encryptPush(Buffer.from(JSON.stringify({ title: 'iki', body: 'Привет' })), d.sub.keys.p256dh, d.sub.keys.auth);
+  assert.deepEqual(await d.open(body), { title: 'iki', body: 'Привет' });
+});
+
+test('подписка: только службы пушей браузеров и правильные ключи', async () => {
+  const d = await device();
+  assert.ok(validSubscription(d.sub));
+  assert.equal(validSubscription({ ...d.sub, endpoint: 'https://evil.example/push' }), null);
+  assert.equal(validSubscription({ ...d.sub, endpoint: 'http://fcm.googleapis.com/x' }), null);
+  assert.equal(validSubscription({ ...d.sub, keys: { ...d.sub.keys, auth: 'AAAA' } }), null);
+  assert.ok(validSubscription({ ...d.sub, endpoint: 'https://web.push.apple.com/QOk3' }));
+});
+
+test('напоминание пушем: открывает задачу, истёкшая подписка стирается, бот выключен — не пишет', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const c = { birthDate: '1990-05-17', lang: 'ru' as const, paid: true, today };
+  const run = (d: JourneyData, a: JourneyAction) => { const r = apply(d, a, c); if ('error' in r) throw new Error(r.error); return r.data; };
+  let d = run(emptyJourney(), { type: 'profile', profile: { situation: 2, sphere: 1, minutes: 20, days: 5, mood: 6 } });
+  for (const b of TEST_BLOCKS) for (const q of b.questions) d = run(d, { type: 'answer', q, answer: { selected: [0, 1] } });
+  d = run(run(run(d, { type: 'resultSeen' }), { type: 'goal', level: 'medium' }), { type: 'start' });
+  await ensureUser(9, 'ru');
+  const hour = new Date().getUTCHours();
+  await updateUser(9, { birth_date: '1990-05-17', sub_until: new Date(Date.now() + 86400000).toISOString(), tz_offset: 0, remind_hour: hour, remind_tg: 0 });
+  await saveJourney(9, d);
+
+  const live = await device();
+  const gone = await device();
+  for (const x of [live, gone]) assert.equal((await api.request('/push', auth('tma dev:9', json({ subscription: x.sub })))).status, 200);
+  assert.equal((await pushSubs(9)).length, 2);
+
+  const sent: { url: string; headers: Record<string, string>; body: Uint8Array }[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    sent.push({ url, headers: init.headers as Record<string, string>, body: new Uint8Array(init.body as ArrayBuffer) });
+    return new Response(null, { status: url === gone.sub.endpoint ? 410 : 201 });
+  }) as typeof fetch;
+  try {
+    await runReminders();
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(sent.length, 2); // бот выключен (remind_tg = 0) — к Telegram запросов нет, только два устройства
+  const toLive = sent.find((s) => s.url === live.sub.endpoint)!;
+  assert.equal(toLive.headers['content-encoding'], 'aes128gcm');
+  assert.match(toLive.headers.authorization, /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]{87}$/);
+  const msg = await live.open(toLive.body);
+  assert.equal(msg.title, 'Шаг на сегодня');
+  assert.match(msg.body, /на сегодня: «.+», около \d+ мин/);
+  assert.match(msg.url, /^\/\?open=task:w1/);
+  assert.equal(msg.tag, 'iki-remind');
+  assert.deepEqual((await pushSubs(9)).map((s) => s.endpoint), [live.sub.endpoint]);
+  assert.equal((await getUser(9))!.last_remind, today);
+});

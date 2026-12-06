@@ -3,7 +3,7 @@ import type { JourneyAction, Stage } from '@karta/core';
 import type { Product, State } from './api';
 import type { Dict } from './i18n';
 
-export type MenuSection = 'root' | 'account' | 'map' | 'goal' | 'history' | 'rhythm' | 'access';
+export type MenuSection = 'root' | 'account' | 'map' | 'goal' | 'history' | 'rhythm' | 'access' | 'notify' | 'install';
 
 export interface AppCtx {
   state: State;

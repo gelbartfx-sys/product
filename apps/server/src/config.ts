@@ -30,6 +30,9 @@ function read(e: EnvLike) {
     ttsKey: str(e, 'AZURE_SPEECH_KEY'),
     ttsRegion: str(e, 'AZURE_SPEECH_REGION'),
 
+    // пуш-уведомления (Web Push): ключ VAPID в формате JWK, его создаёт scripts/deploy.sh при первой выкладке
+    vapidKey: str(e, 'VAPID_KEY'),
+
     // Цены в звёздах Telegram — гипотезы для теста, меняются без релиза
     priceGoal: num(e, 'PRICE_GOAL_STARS', 390),          // разово: одна цель и путь к ней (цикл 4 недели)
     priceMapMonth: num(e, 'PRICE_MAP_MONTH_STARS', 290),  // подписка: все следующие цели, каждые 30 дней
@@ -64,4 +67,13 @@ export function webhookSecret() {
   if (config.webhookSecret) return config.webhookSecret;
   if (!config.botToken) return '';
   return createHash('sha256').update(`iki-webhook:${config.botToken}`).digest('hex');
+}
+
+/**
+ * Ключ подписи входа в установленном приложении (auth.ts → signSession). Тоже выводится из токена бота:
+ * перевыпустили токен — все такие входы сбрасываются, люди входят заново через бота.
+ */
+export function sessionSecret() {
+  if (!config.botToken) return null;
+  return createHash('sha256').update(`iki-session:${config.botToken}`).digest();
 }

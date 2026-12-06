@@ -1,16 +1,17 @@
 import { Hono } from 'hono';
 import { stream } from 'hono/streaming';
 import { apply, parseBirthDate, normalizeLang, sanitizeJourney, view, LANGS, type Ctx, type JourneyAction, type Lang } from '@karta/core';
-import { authFromHeader } from './auth.js';
+import { authFromHeader, LOGIN_CODE_RE, signSession } from './auth.js';
 import { config } from './config.js';
 import {
-  access, addCoachMessage, clearCoach, coachCountToday, coachHistory, deleteUser, ensureUser, getJourney, getUser,
-  saveJourney, track, updateUser, type UserRow,
+  access, addCoachMessage, addPushSub, clearCoach, coachCountToday, coachHistory, deletePushSub, deleteUser, ensureUser, getJourney, getUser,
+  pushCount, pushSubs, saveJourney, takeLoginCode, track, updateUser, type UserRow,
 } from './db.js';
 import { createInvoice, PRODUCTS, type Product } from './bot.js';
 import { chat, chatReady, sttReady, transcribe } from './ai.js';
 import { addMemo, memoOf, systemPrompt, toMessages, visible } from './coach.js';
 import { speak, ttsReady } from './tts.js';
+import { sendPush, validSubscription, vapidPublicKey } from './webpush.js';
 
 /**
  * API пути. Экран всегда один — тот шаг, на котором человек сейчас.
@@ -24,19 +25,39 @@ export const api = new Hono<Env>();
 export const publicApi = new Hono();
 publicApi.get('/config', (c) => c.json({ botUsername: config.botUsername || null }));
 
+/**
+ * Вход в установленном приложении: приложение придумало код и открыло бота (t.me/<бот>?start=login_<код>),
+ * человек нажал в боте «Да, войти» (bot.ts) — здесь приложение раз в пару секунд спрашивает, подтверждён ли код.
+ * Код одноразовый и живёт 10 минут; в ответ — подписанный токен входа.
+ */
+publicApi.post('/login/poll', async (c) => {
+  const { code } = await c.req.json<{ code?: string }>().catch(() => ({ code: undefined }));
+  if (typeof code !== 'string' || !LOGIN_CODE_RE.test(code)) return c.json({ error: 'bad_code' }, 400);
+  const id = await takeLoginCode(code);
+  if (!id) return c.json({ pending: true });
+  const token = signSession(id);
+  return token ? c.json({ token }) : c.json({ error: 'bot_token_missing' }, 503);
+});
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+// фото профиля — только с адресов Telegram (сами данные подписаны Telegram, но храним лишь знакомые адреса)
+const PHOTO_RE = /^https:\/\/([a-z0-9-]+\.)*(t\.me|telegram\.org|telegram-cdn\.org|telesco\.pe)\/[^\s"'<>]{1,400}$/;
 
 api.use('*', async (c, next) => {
   const init = authFromHeader(c.req.header('authorization'));
   if (!init) return c.json({ error: 'unauthorized' }, 401);
   // вход с сайта не сообщает язык Telegram — берём язык браузера
   let user = await ensureUser(init.user.id, normalizeLang(init.user.language_code ?? c.req.header('accept-language')), init.startParam);
-  // имя и @ из Telegram — вход без пароля: аккаунт это Telegram, прогресс сохраняется на сервере
-  const tgName = init.user.first_name?.slice(0, 64) ?? null;
-  const tgUsername = init.user.username?.slice(0, 64) ?? null;
-  if (tgName !== user.tg_name || tgUsername !== user.tg_username) {
-    await updateUser(user.id, { tg_name: tgName, tg_username: tgUsername });
-    user = (await getUser(user.id))!;
+  // имя, @ и фото из Telegram — вход без пароля: аккаунт это Telegram, прогресс сохраняется на сервере.
+  // Вход по сохранённому токену их не несёт — тогда остаётся то, что Telegram прислал в прошлый раз
+  if (init.fresh) {
+    const tgName = init.user.first_name?.slice(0, 64) ?? null;
+    const tgUsername = init.user.username?.slice(0, 64) ?? null;
+    const tgPhoto = init.user.photo_url && PHOTO_RE.test(init.user.photo_url) ? init.user.photo_url : null;
+    if (tgName !== user.tg_name || tgUsername !== user.tg_username || tgPhoto !== user.tg_photo) {
+      await updateUser(user.id, { tg_name: tgName, tg_username: tgUsername, tg_photo: tgPhoto });
+      user = (await getUser(user.id))!;
+    }
   }
   c.set('user', user);
   await next();
@@ -55,7 +76,7 @@ function ctxOf(u: UserRow, date?: string | null): Ctx {
   return { birthDate: u.birth_date, lang: u.lang, paid: access(u).mapActive, passes: u.goal_passes ?? 0, today: localToday(u, date) };
 }
 
-function state(u: UserRow, date?: string | null) {
+async function state(u: UserRow, date?: string | null) {
   const acc = access(u);
   return {
     user: {
@@ -68,32 +89,36 @@ function state(u: UserRow, date?: string | null) {
       coachUntil: u.coach_until,
       passes: u.goal_passes ?? 0,
       account: {
-        tgName: u.tg_name, tgUsername: u.tg_username,
+        tgName: u.tg_name, tgUsername: u.tg_username, tgPhoto: u.tg_photo,
         name: u.name, gender: u.gender, city: u.city, email: u.email, phone: u.phone,
         contactsConsent: !!u.contacts_consent_at, news: !!u.news,
       },
       remindHour: u.remind_hour,
+      remindTg: !!u.remind_tg,
+      pushDevices: await pushCount(u.id),
     },
     price: config.priceMapMonth,
     priceGoal: config.priceGoal,
     priceCoach: config.priceCoachMonth,
     // что умеет Ики на этом сервере: писать ответы, говорить голосом, слушать голос
-    caps: { chat: chatReady(), voice: ttsReady(), listen: sttReady() },
+    // push — открытый ключ для подписки на уведомления (пусто — на сервере не настроены)
+    caps: { chat: chatReady(), voice: ttsReady(), listen: sttReady(), push: vapidPublicKey() },
     langs: LANGS,
     journey: view(getJourney(u), ctxOf(u, date)),
   };
 }
 
-api.get('/state', (c) => c.json(state(c.get('user'), c.req.query('date'))));
+api.get('/state', async (c) => c.json(await state(c.get('user'), c.req.query('date'))));
 
 /** Дата рождения, согласие, язык, часовой пояс — то, что хранится в профиле пользователя. */
 api.post('/profile', async (c) => {
   const u = c.get('user');
-  const body = await c.req.json<{ birthDate?: string; consent?: boolean; lang?: string; tzOffset?: number; remindHour?: number; date?: string }>();
+  const body = await c.req.json<{ birthDate?: string; consent?: boolean; lang?: string; tzOffset?: number; remindHour?: number; remindTg?: boolean; date?: string }>();
   const patch: Parameters<typeof updateUser>[1] = {};
   if (body.lang) patch.lang = normalizeLang(body.lang);
   if (Number.isInteger(body.tzOffset) && Math.abs(body.tzOffset!) <= 14 * 60) patch.tz_offset = body.tzOffset;
   if (Number.isInteger(body.remindHour) && body.remindHour! >= -1 && body.remindHour! <= 23) patch.remind_hour = body.remindHour; // -1 — выключены
+  if (typeof body.remindTg === 'boolean') patch.remind_tg = body.remindTg ? 1 : 0;
   if (body.birthDate) {
     if (!body.consent && !u.consent_at) return c.json({ error: 'consent_required' }, 400);
     try {
@@ -106,7 +131,7 @@ api.post('/profile', async (c) => {
     await track(u.id, 'birth_date', { source: u.source, lang: patch.lang ?? u.lang });
   }
   await updateUser(u.id, patch);
-  return c.json(state((await getUser(u.id))!, body.date));
+  return c.json(await state((await getUser(u.id))!, body.date));
 });
 
 /** Шаги воронки для аналитики: какое действие на каком этапе. */
@@ -129,7 +154,7 @@ api.post('/journey', async (c) => {
   if (ev) await track(u.id, ev, action.type === 'goal' ? { level: action.level } : undefined);
   if (action.type === 'answer' && Object.keys(r.data.answers).length === 9 && Object.keys(before.answers).length < 9) await track(u.id, 'tests_done');
   if (action.type === 'check' && action.done) await track(u.id, 'checkin');
-  return c.json(state((await getUser(u.id))!, date));
+  return c.json(await state((await getUser(u.id))!, date));
 });
 
 api.post('/invoice', async (c) => {
@@ -163,7 +188,7 @@ api.post('/account', async (c) => {
     news: b.news && b.contactsConsent ? 1 : 0,
   });
   await track(u.id, 'account_saved');
-  return c.json(state((await getUser(u.id))!));
+  return c.json(await state((await getUser(u.id))!));
 });
 
 /** Удалить аккаунт и все данные по просьбе человека. Необратимо — клиент спрашивает подтверждение. */
@@ -209,7 +234,59 @@ api.post('/import', async (c) => {
   await updateUser(u.id, patch);
   await saveJourney(u.id, sanitizeJourney(b.journey, lang));
   await track(u.id, 'demo_import');
-  return c.json(state((await getUser(u.id))!));
+  return c.json(await state((await getUser(u.id))!));
+});
+
+/** Токен входа на год: сайт после входа через Telegram и установленное приложение больше не просят войти заново. */
+api.post('/session', (c) => {
+  const token = signSession(c.get('user').id);
+  return token ? c.json({ token }) : c.json({ error: 'bot_token_missing' }, 503);
+});
+
+/* ---------- пуш-уведомления ---------- */
+
+/** Подписка этого устройства (браузер или приложение со значка). */
+api.post('/push', async (c) => {
+  const u = c.get('user');
+  if (!vapidPublicKey()) return c.json({ error: 'push_disabled' }, 503);
+  const b = await c.req.json<{ subscription?: unknown }>().catch(() => ({ subscription: undefined }));
+  const sub = validSubscription(b.subscription);
+  if (!sub) return c.json({ error: 'bad_subscription' }, 400);
+  const fresh = !(await pushSubs(u.id)).some((s) => s.endpoint === sub.endpoint);
+  await addPushSub(u.id, sub);
+  if (fresh) await track(u.id, 'push_on');
+  return c.json({ ok: true, devices: await pushCount(u.id) });
+});
+
+api.delete('/push', async (c) => {
+  const u = c.get('user');
+  const { endpoint } = await c.req.json<{ endpoint?: string }>().catch(() => ({ endpoint: undefined }));
+  if (typeof endpoint === 'string') await deletePushSub(endpoint, u.id);
+  return c.json({ ok: true, devices: await pushCount(u.id) });
+});
+
+/** Пробное уведомление на все устройства человека — проверить, что всё дошло. */
+api.post('/push/test', async (c) => {
+  const u = c.get('user');
+  if (!vapidPublicKey()) return c.json({ error: 'push_disabled' }, 503);
+  const ru = u.lang === 'ru';
+  const hour = u.remind_hour;
+  const msg = {
+    title: 'iki',
+    body: hour < 0
+      ? (ru ? 'Уведомления работают. Напоминания сейчас выключены — выбери час в настройках.' : 'Notifications work. Reminders are off right now — pick an hour in settings.')
+      : (ru ? `Уведомления работают. В ${hour}:00 пришлю шаг на сегодня.` : `Notifications work. At ${hour}:00 I'll send today's step.`),
+    url: '/', tag: 'iki-test', lang: u.lang,
+  };
+  let sent = 0;
+  let failed = 0;
+  for (const s of await pushSubs(u.id)) {
+    const r = await sendPush(s, msg).catch(() => ({ ok: false, gone: false, status: 0 }));
+    if (r.gone) await deletePushSub(s.endpoint);
+    if (r.ok) sent++;
+    else failed++;
+  }
+  return c.json({ sent, failed, devices: await pushCount(u.id) });
 });
 
 /* ---------- Ики ---------- */
@@ -265,8 +342,10 @@ api.post('/coach', async (c) => {
       if (memo) await updateUser(u.id, { coach_memo: addMemo(u.coach_memo, memo, ctx.today) });
       await s.write(JSON.stringify({ done: true, memo: !!memo }) + '\n');
     } catch (e) {
-      console.error('coach failed', (e as Error).message);
-      await s.write(JSON.stringify({ error: 'coach_failed' }) + '\n');
+      const detail = String((e as Error)?.message ?? e).slice(0, 160);
+      console.error('coach failed', detail);
+      // detail — короткая причина для экрана: по ней видно, что сломалось, без доступа к логам
+      await s.write(JSON.stringify({ error: 'coach_failed', detail }) + '\n');
     }
   });
 });

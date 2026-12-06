@@ -72,3 +72,22 @@ test('доступ для проверки: по Telegram ID или @имени 
   applyEnv({});
   assert.equal(access({ ...base, id: 42, tg_username: null }).coach, false);
 });
+
+test('основная модель молчит (только размышления) — отвечает запасная', async () => {
+  applyEnv({ DEV_AUTH: '1', WEBAPP_URL: 'https://iki.test/', COACH_MODEL: '@cf/qwen/qwen3-30b-a3b-fp8' });
+  const calls: string[] = [];
+  useAi({
+    async run(model) {
+      calls.push(model);
+      const enc = new TextEncoder();
+      const parts = model.includes('qwen')
+        ? [{ choices: [{ delta: { reasoning_content: 'думаю…' } }] }, { choices: [{ delta: { content: null } }] }]
+        : [{ response: 'Сделай первый ' }, { response: 'шаг сегодня.' }];
+      return new ReadableStream({ start(ctl) { for (const p of parts) ctl.enqueue(enc.encode(`data: ${JSON.stringify(p)}\n\n`)); ctl.enqueue(enc.encode('data: [DONE]\n\n')); ctl.close(); } });
+    },
+  });
+  const res = await api.request('/coach', { method: 'POST', headers: { authorization: 'tma dev:5', 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Что делать?' }) });
+  const lines = (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lines.filter((l) => l.t).map((l) => l.t).join(''), 'Сделай первый шаг сегодня.');
+  assert.deepEqual(calls, ['@cf/qwen/qwen3-30b-a3b-fp8', '@cf/meta/llama-3.3-70b-instruct-fp8-fast']);
+});

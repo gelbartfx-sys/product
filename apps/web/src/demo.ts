@@ -16,6 +16,7 @@ interface Db {
   paid: boolean;     // подписка
   passes: number;    // оплаченные разовые цели
   remindHour: number;
+  remindTg?: boolean;
   account: Account;
   creator: boolean;
   journey: JourneyData;
@@ -26,7 +27,7 @@ interface Db {
 
 const KEY = 'karta-demo-v2';
 const fresh = (): Db => ({ lang: 'ru', birthDate: null, paid: false, passes: 0, remindHour: 9, creator: true,
-  account: { tgName: null, tgUsername: null, name: null, gender: null, city: null, email: null, phone: null, contactsConsent: false, news: false }, journey: emptyJourney(),
+  account: { tgName: null, tgUsername: null, tgPhoto: null, name: null, gender: null, city: null, email: null, phone: null, contactsConsent: false, news: false }, journey: emptyJourney(),
   coach: false, coachLog: [], coachMemo: null });
 
 function load(): Db {
@@ -61,11 +62,12 @@ function state(): State {
     user: {
       lang: D().lang, birthDate: D().birthDate, consent: !!D().birthDate, paid: paid(), subUntil: paid() ? subUntil() : null, passes: D().passes, remindHour: D().remindHour, account: D().account,
       coach: coachOn(), coachUntil: coachOn() ? subUntil() : null,
+      remindTg: D().remindTg ?? true, pushDevices: 0,
     },
     price: 290,
     priceGoal: 390,
     priceCoach: 590,
-    caps: { chat: true, voice: false, listen: false },
+    caps: { chat: true, voice: false, listen: false, push: '' },
     journey: view(D().journey, ctx()),
   };
 }
@@ -108,9 +110,10 @@ class DemoError extends Error {
 
 export const demoApi = {
   state: () => wait(state()),
-  profile: async (p: { birthDate?: string; consent?: boolean; lang?: Lang; remindHour?: number }) => {
+  profile: async (p: { birthDate?: string; consent?: boolean; lang?: Lang; remindHour?: number; remindTg?: boolean }) => {
     if (p.lang) D().lang = p.lang;
     if (p.remindHour !== undefined) D().remindHour = p.remindHour;
+    if (p.remindTg !== undefined) D().remindTg = p.remindTg;
     if (p.birthDate) {
       try {
         const d = parseBirthDate(p.birthDate);
@@ -162,6 +165,12 @@ export const demoApi = {
   stt: async () => '',
   config: async () => ({ botUsername: null }),
   importDemo: async () => state(),
+  // в демо нет входа и уведомлений устройства: экран показывает это сам (pwa.ts → pushState = unsupported)
+  session: async () => ({ token: '' }),
+  loginPoll: async () => ({ pending: true }),
+  pushOn: async () => ({ ok: false, devices: 0 }),
+  pushOff: async () => ({ ok: true, devices: 0 }),
+  pushTest: async () => ({ sent: 0, failed: 0, devices: 0 }),
 };
 
 /** Что перенести из демо в аккаунт приложения: дата, профиль, ответы, цель и план, имя. */

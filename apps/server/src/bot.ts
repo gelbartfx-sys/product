@@ -1,7 +1,8 @@
 import { Bot, InlineKeyboard, webhookCallback } from 'grammy';
 import { normalizeLang, type Lang } from '@karta/core';
 import { config, webhookSecret } from './config.js';
-import { access, ensureUser, getJourney, getUser, lastCharge, recordPayment, saveJourney, track, updateUser } from './db.js';
+import { access, confirmLoginCode, ensureUser, getJourney, getUser, lastCharge, recordPayment, saveJourney, track, updateUser } from './db.js';
+import { LOGIN_CODE_RE } from './auth.js';
 
 /**
  * goal — разово одна цель и путь к ней; map — подписка на все следующие цели;
@@ -22,6 +23,10 @@ const T = {
       coach: 'Ики подключён. Он уже знает твой путь — открой приложение и напиши ему или поговори с ним голосом.',
     },
     support: 'По вопросам оплаты напиши сюда в ответ — мы ответим в течение суток. Возврат звёзд возможен, если план ещё не был собран.',
+    login: 'Вход в приложение iki на другом устройстве. Если вход начал ты — нажми кнопку. Если нет — ничего не нажимай.',
+    loginYes: 'Да, войти',
+    loginDone: 'Готово, вход выполнен. Вернись в приложение iki — оно уже открывает твой путь.',
+    loginOld: 'Ссылка для входа устарела. Нажми «Войти через Telegram» в приложении ещё раз.',
     title: { goal: 'Одна цель и путь к ней', map: 'Подписка: путь от цели к цели', coach: 'Путь с Ики' },
     desc: {
       goal: 'Измеримая цель, план на 4 недели под твой ритм, трекер и итог «было → стало». Оплата один раз',
@@ -40,6 +45,10 @@ const T = {
       coach: 'Iki is on. He already knows your path: open the app and write to him or talk to him by voice.',
     },
     support: 'For payment questions, reply here and we will answer within a day. Stars can be refunded if the plan has not been built yet.',
+    login: 'Signing in to the iki app on another device. If you started this, tap the button. If not, don\'t tap anything.',
+    loginYes: 'Yes, sign in',
+    loginDone: 'Done, you are signed in. Go back to the iki app — it is already opening your path.',
+    loginOld: 'This sign-in link has expired. Tap "Sign in with Telegram" in the app again.',
     title: { goal: 'One goal and the path to it', map: 'Subscription: goal after goal', coach: 'The path with Iki' },
     desc: {
       goal: 'A measurable goal, a 4-week plan around your rhythm, a tracker and a before → after review. Paid once',
@@ -79,11 +88,30 @@ function register(b: Bot) {
     const lang = normalizeLang(ctx.from?.language_code);
     // t.me/<bot>?start=src_ep1_ru — метка ролика и языка для теста гипотез
     const payload = ctx.match?.trim() || undefined;
+    // t.me/<bot>?start=login_<код> — вход в установленном приложении: спрашиваем подтверждение,
+    // чтобы по чужой ссылке нельзя было войти в твой аккаунт на чужом устройстве
+    if (payload?.startsWith('login_')) {
+      const code = payload.slice(6);
+      if (!LOGIN_CODE_RE.test(code)) return void (await ctx.reply(T[lang].loginOld));
+      await ensureUser(ctx.from!.id, lang);
+      await ctx.reply(T[lang].login, { reply_markup: new InlineKeyboard().text(T[lang].loginYes, `login:${code}`) });
+      return;
+    }
     await ensureUser(ctx.from!.id, lang, payload);
     await track(ctx.from!.id, 'bot_start', { payload, lang });
     await ctx.reply(T[lang].hello, {
       reply_markup: new InlineKeyboard().webApp(T[lang].open, webAppUrl(payload ? { src: payload } : undefined)),
     });
+  });
+
+  b.callbackQuery(/^login:([A-Za-z0-9_-]{20,40})$/, async (ctx) => {
+    const lang = normalizeLang(ctx.from.language_code);
+    // кнопка работает только в личном чате того, кому бот её прислал: пересланное сообщение вход не подтвердит
+    if (ctx.callbackQuery.message?.chat.id !== ctx.from.id) return void (await ctx.answerCallbackQuery());
+    await confirmLoginCode(ctx.match[1], ctx.from.id);
+    await track(ctx.from.id, 'login_bot');
+    await ctx.answerCallbackQuery();
+    await ctx.editMessageText(T[lang].loginDone).catch(() => undefined);
   });
 
   b.command('paysupport', (ctx) => ctx.reply(T[normalizeLang(ctx.from?.language_code)].support));
@@ -167,7 +195,7 @@ export function webhook(req: Request) {
 export async function connectBot(origin: string) {
   const api = getBot().api;
   const app = config.webAppUrl || origin;
-  await api.setWebhook(`${origin}/bot`, { secret_token: webhookSecret(), allowed_updates: ['message', 'pre_checkout_query'] });
+  await api.setWebhook(`${origin}/bot`, { secret_token: webhookSecret(), allowed_updates: ['message', 'callback_query', 'pre_checkout_query'] });
   await api.setChatMenuButton({ menu_button: { type: 'web_app', text: T.ru.menu, web_app: { url: app } } });
   await api.setMyCommands([{ command: 'start', description: 'Открыть мой путь' }, { command: 'paysupport', description: 'Вопросы по оплате' }]);
   await api.setMyCommands([{ command: 'start', description: 'Open my path' }, { command: 'paysupport', description: 'Payment questions' }], { language_code: 'en' });
@@ -184,6 +212,6 @@ export async function startPolling() {
   // bot.start() снимает вебхук: для локального запуска нужен отдельный тестовый бот, не боевой
   const b = getBot();
   await b.api.setChatMenuButton({ menu_button: { type: 'web_app', text: T.ru.menu, web_app: { url: config.webAppUrl } } });
-  void b.start({ allowed_updates: ['message', 'pre_checkout_query'] });
+  void b.start({ allowed_updates: ['message', 'callback_query', 'pre_checkout_query'] });
   console.log('bot started');
 }

@@ -7,9 +7,18 @@ import WebApp from '@twa-dev/sdk';
 
 /** Демо-сборка для ссылки: без сервера и без Telegram. */
 export const DEMO = import.meta.env.MODE === 'demo';
+export type HomeScreenStatus = 'unsupported' | 'unknown' | 'added' | 'missed';
 interface TgWebApp {
   initData: string;
-  initDataUnsafe: { user?: { language_code?: string; first_name?: string }; start_param?: string };
+  initDataUnsafe: { user?: { language_code?: string; first_name?: string; photo_url?: string }; start_param?: string };
+  platform?: string;
+  isVersionAtLeast?: (v: string) => boolean;
+  openLink?: (url: string, opts?: { try_instant_view?: boolean }) => void;
+  // значок на экране «Домой» (Bot API 8.0): Telegram сам показывает окно добавления
+  addToHomeScreen?: () => void;
+  checkHomeScreenStatus?: (cb: (status: HomeScreenStatus) => void) => void;
+  onEvent?: (e: string, cb: (...a: unknown[]) => void) => void;
+  offEvent?: (e: string, cb: (...a: unknown[]) => void) => void;
   setHeaderColor?: (c: string) => void;
   setBackgroundColor?: (c: string) => void;
   setBottomBarColor?: (c: string) => void;
@@ -44,10 +53,6 @@ export function initTelegram() {
   tg.setHeaderColor?.('#141216');
   tg.setBackgroundColor?.('#141216');
   tg.setBottomBarColor?.('#141216');
-}
-
-export function firstName(): string {
-  return tg?.initDataUnsafe.user?.first_name ?? '';
 }
 
 export function haptic(kind: 'light' | 'success' | 'error' = 'light') {
