@@ -51,8 +51,13 @@ CREATE TABLE IF NOT EXISTS events (
 
 // миграции для уже созданных баз
 const cols = new Set((db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name));
-if (!cols.has('journey_json')) db.exec('ALTER TABLE users ADD COLUMN journey_json TEXT');
-if (!cols.has('goal_passes')) db.exec('ALTER TABLE users ADD COLUMN goal_passes INTEGER NOT NULL DEFAULT 0'); // купленные разовые цели, ещё не начатые // весь путь человека: профиль, ответы, цель, план, отметки
+if (!cols.has('journey_json')) db.exec('ALTER TABLE users ADD COLUMN journey_json TEXT'); // весь путь человека: профиль, ответы, цель, план, отметки
+if (!cols.has('goal_passes')) db.exec('ALTER TABLE users ADD COLUMN goal_passes INTEGER NOT NULL DEFAULT 0'); // купленные разовые цели, ещё не начатые
+// аккаунт: вход — через Telegram (initData), остальное человек заполняет сам и может удалить
+for (const [col, type] of [
+  ['tg_name', 'TEXT'], ['tg_username', 'TEXT'], ['name', 'TEXT'], ['gender', 'TEXT'], ['city', 'TEXT'],
+  ['email', 'TEXT'], ['phone', 'TEXT'], ['contacts_consent_at', 'TEXT'], ['news', 'INTEGER NOT NULL DEFAULT 0'],
+] as const) if (!cols.has(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
 
 export interface UserRow {
   id: number;
@@ -69,6 +74,15 @@ export interface UserRow {
   last_remind: string | null;
   journey_json: string | null;
   goal_passes: number;
+  tg_name: string | null;
+  tg_username: string | null;
+  name: string | null;
+  gender: string | null;   // 'm' | 'f' — только чтобы правильно обращаться
+  city: string | null;
+  email: string | null;
+  phone: string | null;
+  contacts_consent_at: string | null;
+  news: number;
 }
 
 export function getUser(id: number): UserRow | undefined {
@@ -81,7 +95,8 @@ export function ensureUser(id: number, lang: Lang, source?: string | null): User
   return getUser(id)!;
 }
 
-const UPDATABLE = ['lang', 'birth_date', 'consent_at', 'form_json', 'form_done', 'ikigai_paid', 'sub_until', 'tz_offset', 'remind_hour', 'last_remind', 'journey_json', 'goal_passes'] as const;
+const UPDATABLE = ['lang', 'birth_date', 'consent_at', 'form_json', 'form_done', 'ikigai_paid', 'sub_until', 'tz_offset', 'remind_hour', 'last_remind', 'journey_json', 'goal_passes',
+  'tg_name', 'tg_username', 'name', 'gender', 'city', 'email', 'phone', 'contacts_consent_at', 'news'] as const;
 type Updatable = (typeof UPDATABLE)[number];
 
 export function updateUser(id: number, patch: Partial<Pick<UserRow, Updatable>>) {
@@ -163,4 +178,13 @@ export function track(userId: number | null, name: string, meta?: Record<string,
 
 export function activeSubscribers() {
   return db.prepare("SELECT * FROM users WHERE sub_until > datetime('now')").all() as unknown as UserRow[];
+}
+
+/**
+ * Удалить аккаунт по просьбе человека: профиль, путь, ответы, разборы, события.
+ * Записи об оплатах остаются — это финансовый учёт, в них только id и сумма.
+ */
+export function deleteUser(id: number) {
+  for (const t of ['answers', 'readings', 'maps', 'checkins', 'events']) db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(id);
+  db.prepare('DELETE FROM users WHERE id = ?').run(id);
 }

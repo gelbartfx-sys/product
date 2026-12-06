@@ -4,6 +4,7 @@ import { config } from './config.js';
 export interface TgUser {
   id: number;
   first_name?: string;
+  username?: string;
   language_code?: string;
 }
 

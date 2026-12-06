@@ -3,7 +3,7 @@ import type { JourneyAction, Stage } from '@karta/core';
 import type { State } from './api';
 import type { Dict } from './i18n';
 
-export type MenuSection = 'root' | 'map' | 'goal' | 'history' | 'rhythm' | 'access';
+export type MenuSection = 'root' | 'account' | 'map' | 'goal' | 'history' | 'rhythm' | 'access';
 
 export interface AppCtx {
   state: State;
@@ -14,6 +14,8 @@ export interface AppCtx {
   buy: (product: 'goal' | 'map') => Promise<boolean>;
   /** Открыть меню или его раздел. */
   openMenu: (section?: MenuSection) => void;
+  /** Начать заново после удаления аккаунта. */
+  restart: () => Promise<void>;
   /** Задержать текущий экран, пока человек дочитывает (инсайт последнего теста). null — отпустить. */
   hold: (s: Stage | null) => void;
 }

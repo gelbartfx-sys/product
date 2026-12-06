@@ -13,6 +13,7 @@ const T = {
     hello: 'Посмотри, на что ты способен на самом деле. За 10 минут: твои сильные стороны, зона роста и направление, куда расти.',
     open: 'Собрать мою карту',
     menu: 'Мой путь',
+    phoneSaved: 'Номер сохранён в аккаунте. Удалить его можно в приложении: меню → Мой аккаунт.',
     paid: {
       goal: 'Цель оплачена. Возвращайся в приложение: выберем цель и соберём план под твой ритм.',
       map: 'Подписка оформлена. Возвращайся в приложение: поставим цель и соберём план под твой ритм.',
@@ -28,6 +29,7 @@ const T = {
     hello: 'See what you are really capable of. In 10 minutes: your strengths, your growth zone and the direction to grow in.',
     open: 'Build my map',
     menu: 'My path',
+    phoneSaved: 'Your number is saved to your account. You can delete it in the app: menu → My account.',
     paid: {
       goal: 'Goal paid. Back to the app: let\'s choose your goal and build a plan around your rhythm.',
       map: 'Subscription active. Back to the app: let\'s set your goal and build a plan around your rhythm.',
@@ -60,6 +62,15 @@ bot.command('start', async (ctx) => {
 });
 
 bot.command('paysupport', (ctx) => ctx.reply(T[normalizeLang(ctx.from?.language_code)].support));
+
+// номер, которым человек поделился кнопкой из приложения: принимаем только свой собственный контакт
+bot.on('message:contact', async (ctx) => {
+  const ct = ctx.message.contact;
+  if (ct.user_id !== ctx.from.id || !getUser(ctx.from.id)) return;
+  updateUser(ctx.from.id, { phone: ct.phone_number.replace(/[^\d+]/g, '').slice(0, 20), contacts_consent_at: new Date().toISOString() });
+  track(ctx.from.id, 'phone_shared');
+  await ctx.reply(T[getUser(ctx.from.id)!.lang].phoneSaved);
+});
 
 export async function createInvoice(userId: number, lang: Lang, product: Product): Promise<string> {
   const amount = product === 'goal' ? config.priceGoal : config.priceMapMonth;

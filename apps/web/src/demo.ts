@@ -4,7 +4,7 @@
  * Режим «Создатель» открывает сопровождение без оплаты.
  */
 import { apply, emptyJourney, parseBirthDate, view, type JourneyAction, type JourneyData, type Lang } from '@karta/core';
-import type { State } from './api';
+import type { Account, AccountInput, State } from './api';
 
 interface Db {
   lang: Lang;
@@ -12,12 +12,14 @@ interface Db {
   paid: boolean;     // подписка
   passes: number;    // оплаченные разовые цели
   remindHour: number;
+  account: Account;
   creator: boolean;
   journey: JourneyData;
 }
 
 const KEY = 'karta-demo-v2';
-const fresh = (): Db => ({ lang: 'ru', birthDate: null, paid: false, passes: 0, remindHour: 9, creator: true, journey: emptyJourney() });
+const fresh = (): Db => ({ lang: 'ru', birthDate: null, paid: false, passes: 0, remindHour: 9, creator: true,
+  account: { tgName: null, tgUsername: null, name: null, gender: null, city: null, email: null, phone: null, contactsConsent: false, news: false }, journey: emptyJourney() });
 
 function load(): Db {
   try {
@@ -47,7 +49,7 @@ const wait = <T>(v: T, ms = 60) => new Promise<T>((r) => setTimeout(() => r(v), 
 
 function state(): State {
   return {
-    user: { lang: D().lang, birthDate: D().birthDate, consent: !!D().birthDate, paid: paid(), subUntil: paid() ? subUntil() : null, passes: D().passes, remindHour: D().remindHour },
+    user: { lang: D().lang, birthDate: D().birthDate, consent: !!D().birthDate, paid: paid(), subUntil: paid() ? subUntil() : null, passes: D().passes, remindHour: D().remindHour, account: D().account },
     price: 290,
     priceGoal: 390,
     journey: view(D().journey, ctx()),
@@ -109,5 +111,17 @@ export const demoApi = {
     save();
     return wait({ link: 'demo' }, 250);
   },
+  saveAccount: async (a: AccountInput) => {
+    if ((a.email || a.phone) && !a.contactsConsent) throw new DemoError(400, { error: 'consent_required' });
+    if (a.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(a.email)) throw new DemoError(400, { error: 'bad_email' });
+    D().account = {
+      ...D().account,
+      name: a.name?.trim() || null, gender: a.gender === 'm' || a.gender === 'f' ? a.gender : null, city: a.city?.trim() || null,
+      email: a.email?.trim() || null, phone: a.phone?.trim() || null, contactsConsent: !!a.contactsConsent, news: !!a.news && !!a.contactsConsent,
+    };
+    save();
+    return wait(state(), 120);
+  },
+  deleteAccount: async () => { demoReset(); return wait({ ok: true }, 120); },
   event: () => Promise.resolve(undefined),
 };

@@ -122,7 +122,13 @@ export function App() {
   }, []);
   const closeMenu = useCallback(() => transition(-1, () => { setMenu(null); scrollTop(); }), []);
 
-  const ctx = useMemo<AppCtx | null>(() => state && ({ state, t, setState, act, buy, hold, openMenu }), [state, t, setState, act, buy, hold, openMenu]);
+  const restart = useCallback(async () => {
+    const s = await api.state();
+    transition(-1, () => { setMenu(null); setOffer(true); heldRef.current = null; setHeld(null); setRaw(s); scrollTop(); });
+  }, []);
+
+  const ctx = useMemo<AppCtx | null>(() => state && ({ state, t, setState, act, buy, hold, openMenu, restart }),
+    [state, t, setState, act, buy, hold, openMenu, restart]);
 
   const showOffer = !!state && state.journey.stage === 'profile' && !state.user.birthDate && offer;
   useEffect(() => { if (showOffer) void api.event('offer_view'); }, [showOffer]);

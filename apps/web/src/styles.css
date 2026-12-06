@@ -591,3 +591,8 @@ button.goal-head { width: 100%; text-align: left; }
 .access-line .ico { color: var(--mint); }
 
 .seg.hours { grid-template-columns: repeat(5, 1fr); }
+
+.account-head { display: flex; align-items: center; gap: 12px; }
+.account-head .mt-ico { width: 34px; height: 34px; border-radius: 11px; flex: none; }
+.sheet .field { margin-top: 12px; }
+.btn.danger { background: rgba(255, 69, 58, .14); color: #ff8a80; box-shadow: inset 0 0 0 1px rgba(255, 69, 58, .45); }

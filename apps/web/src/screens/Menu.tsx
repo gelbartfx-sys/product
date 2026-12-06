@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { DAYS, MINUTES, PROFILE_TEXT, type JourneyView } from '@karta/core';
 import { api } from '../api';
 import { useApp, type MenuSection } from '../ctx';
-import { Choice, Icon, Ring, Sheet, st } from '../components';
+import { Choice, Icon, Ring, Sheet, Toggle, st } from '../components';
 import { Facts } from '../viz';
-import { haptic } from '../tg';
+import { haptic, requestContact, tg } from '../tg';
 import { MapView, PlanChoice, Weeks } from './Path';
 
 /*
@@ -20,11 +20,12 @@ export function Menu({ section, onNav, onClose }: { section: MenuSection; onNav:
   const v = state.journey;
   const back = () => (section === 'root' ? onClose() : onNav('root'));
   const titles: Record<MenuSection, string> = {
-    root: t.menu.title, map: t.result.title, goal: t.menu.goal, history: t.history.title, rhythm: t.rhythmEdit.title, access: t.access.title,
+    root: t.menu.title, account: t.account.title, map: t.result.title, goal: t.menu.goal, history: t.history.title, rhythm: t.rhythmEdit.title, access: t.access.title,
   };
   return (
     <Sheet title={titles[section]} onClose={back}>
       {section === 'root' && <Root onNav={onNav} onClose={onClose} />}
+      {section === 'account' && <AccountForm />}
       {section === 'map' && 'result' in v && <MapView v={v as WithResult} i0={1} />}
       {section === 'goal' && 'plan' in v && <GoalPlan v={v as WithPlan} />}
       {section === 'history' && <History />}
@@ -53,12 +54,16 @@ function Root({ onNav, onClose }: { onNav: (s: MenuSection) => void; onClose: ()
   const hasMap = 'result' in v;
   const hasPlan = 'plan' in v && !!(v as WithPlan).plan;
   const n = v.history.length;
+  const a = state.user.account;
+  const who = a.name || a.tgName;
+  const accountLine = who ? t.account.signedAs(who) : t.account.viaTelegram;
   const accessLine = state.user.paid && state.user.subUntil
     ? t.access.sub(new Date(state.user.subUntil).toLocaleDateString(state.user.lang))
     : state.user.passes > 0 ? t.access.passes(state.user.passes)
       : v.paid ? t.access.cycle : t.access.none;
   return (
     <div className="menu">
+      <Row i={0} icon="users" title={t.account.title} sub={accountLine} onClick={() => onNav('account')} />
       <Row i={1} icon="route" title={m.path} sub={m.now(m.stages[v.stage])} onClick={onClose} />
       <Row i={2} icon="gem" title={m.map} sub={hasMap ? m.mapSub : m.locked.map} locked={!hasMap} onClick={() => onNav('map')} />
       <Row i={3} icon="target" title={m.goal} sub={hasPlan ? (v as WithPlan).plan.goal : m.locked.goal} locked={!hasPlan} onClick={() => onNav('goal')} />
@@ -167,6 +172,91 @@ function Access() {
       </section>
       {!u.paid && v.paid && <p className="note rise" style={st(2)}>{t.access.upgrade}</p>}
       {!u.paid && <PlanChoice i0={3} only={v.paid ? 'map' : undefined} />}
+    </>
+  );
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** Аккаунт: вход через Telegram, прогресс на сервере; имя, обращение, город, контакты — по желанию. */
+function AccountForm() {
+  const { t, state, setState, restart } = useApp();
+  const a = state.user.account;
+  const k = t.account;
+  const [f, setF] = useState({
+    name: a.name ?? a.tgName ?? '', gender: a.gender ?? '', city: a.city ?? '', email: a.email ?? '', phone: a.phone ?? '',
+    contactsConsent: a.contactsConsent, news: a.news,
+  });
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const set = (patch: Partial<typeof f>) => { setMsg(''); setF({ ...f, ...patch }); };
+  const needConsent = !!(f.email.trim() || f.phone.trim()) && !f.contactsConsent;
+  const badEmail = !!f.email.trim() && !EMAIL_RE.test(f.email.trim());
+  const save = async () => {
+    setBusy(true);
+    try {
+      setState(await api.saveAccount(f));
+      haptic('success');
+      setMsg(k.saved);
+    } catch {
+      haptic('error');
+      setMsg(t.error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const shareNumber = async () => {
+    haptic();
+    if (await requestContact()) {
+      // номер приходит боту — подтягиваем его из аккаунта
+      setTimeout(async () => { const s = await api.state(); setState(s); setF((x) => ({ ...x, phone: s.user.account.phone ?? x.phone, contactsConsent: true })); }, 1500);
+    }
+  };
+  const remove = async () => {
+    if (!confirm) { haptic('error'); setConfirm(true); return; }
+    setBusy(true);
+    await api.deleteAccount().catch(() => undefined);
+    await restart();
+  };
+  const genders: [string, string][] = [['f', k.genders.f], ['m', k.genders.m], ['', k.genders.none]];
+  return (
+    <>
+      <section className="tile account-head tile-in" style={st(1)}>
+        <span className="mt-ico mint"><Icon name="check" size={16} /></span>
+        <span className="road-body">
+          <b>{a.tgName ? k.signedAs(a.tgName + (a.tgUsername ? ` (@${a.tgUsername})` : '')) : k.viaTelegram}</b>
+          <span>{k.saved_auto}</span>
+        </span>
+      </section>
+      <label className="field rise" style={st(2)}><span>{k.name}</span>
+        <input value={f.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} placeholder={k.namePh} /></label>
+      <p className="q-small rise" style={st(3)}>{k.gender}</p>
+      <div className="seg tile-in" style={st(3)}>
+        {genders.map(([g, l]) => <button key={g || 'none'} className={f.gender === g ? 'seg-b on' : 'seg-b'} onClick={() => { haptic(); set({ gender: g }); }}>{l}</button>)}
+      </div>
+      <label className="field rise" style={st(4)}><span>{k.city}</span>
+        <input value={f.city} maxLength={80} onChange={(e) => set({ city: e.target.value })} placeholder={k.cityPh} /></label>
+      <label className="field rise" style={st(5)}><span>{k.email}</span>
+        <input type="email" inputMode="email" value={f.email} maxLength={160} onChange={(e) => set({ email: e.target.value })} placeholder="name@mail.com" /></label>
+      {badEmail && <p className="note err">{k.badEmail}</p>}
+      <label className="field rise" style={st(6)}><span>{k.phone}</span>
+        <input type="tel" inputMode="tel" value={f.phone} maxLength={20} onChange={(e) => set({ phone: e.target.value })} placeholder="+7 900 000-00-00" /></label>
+      {tg?.requestContact && <button className="btn ghost wide" onClick={shareNumber}>{k.share}</button>}
+      <div className="consent rise" style={st(7)}>
+        <span>{k.consent}</span>
+        <Toggle on={f.contactsConsent} label={k.consent} onChange={() => { haptic(); set({ contactsConsent: !f.contactsConsent, news: f.contactsConsent ? false : f.news }); }} />
+      </div>
+      <div className="consent rise" style={st(8)}>
+        <span>{k.news}</span>
+        <Toggle on={f.news} label={k.news} onChange={() => { haptic(); set({ news: !f.news, contactsConsent: f.news ? f.contactsConsent : true }); }} />
+      </div>
+      {needConsent && <p className="note err">{k.needConsent}</p>}
+      <button className="btn primary wide tile-in" style={st(9)} disabled={busy || needConsent || badEmail} onClick={save}>{k.save}</button>
+      {msg && <p className="note center">{msg}</p>}
+      <p className="note rise" style={st(10)}>{k.privacy}</p>
+      <button className={confirm ? 'btn danger wide' : 'btn ghost wide'} disabled={busy} onClick={remove}>{confirm ? k.deleteConfirm : k.delete}</button>
+      {confirm && <button className="btn ghost wide" onClick={() => setConfirm(false)}>{k.keep}</button>}
     </>
   );
 }

@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { apply, parseBirthDate, normalizeLang, view, LANGS, type Ctx, type JourneyAction, type Lang } from '@karta/core';
 import { authFromHeader } from './auth.js';
 import { config } from './config.js';
-import { access, ensureUser, getJourney, getUser, saveJourney, track, updateUser, type UserRow } from './db.js';
+import { access, deleteUser, ensureUser, getJourney, getUser, saveJourney, track, updateUser, type UserRow } from './db.js';
 import { createInvoice, type Product } from './bot.js';
 
 /**
@@ -18,7 +18,14 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 api.use('*', async (c, next) => {
   const init = authFromHeader(c.req.header('authorization'));
   if (!init) return c.json({ error: 'unauthorized' }, 401);
-  const user = ensureUser(init.user.id, normalizeLang(init.user.language_code), init.startParam);
+  let user = ensureUser(init.user.id, normalizeLang(init.user.language_code), init.startParam);
+  // имя и @ из Telegram — вход без пароля: аккаунт это Telegram, прогресс сохраняется на сервере
+  const tgName = init.user.first_name?.slice(0, 64) ?? null;
+  const tgUsername = init.user.username?.slice(0, 64) ?? null;
+  if (tgName !== user.tg_name || tgUsername !== user.tg_username) {
+    updateUser(user.id, { tg_name: tgName, tg_username: tgUsername });
+    user = getUser(user.id)!;
+  }
   c.set('user', user);
   await next();
 });
@@ -45,6 +52,11 @@ function state(u: UserRow, date?: string | null) {
       paid: access(u).mapActive,
       subUntil: u.sub_until,
       passes: u.goal_passes ?? 0,
+      account: {
+        tgName: u.tg_name, tgUsername: u.tg_username,
+        name: u.name, gender: u.gender, city: u.city, email: u.email, phone: u.phone,
+        contactsConsent: !!u.contacts_consent_at, news: !!u.news,
+      },
       remindHour: u.remind_hour,
     },
     price: config.priceMapMonth,
@@ -109,6 +121,37 @@ api.post('/invoice', async (c) => {
   const p: Product = product === 'goal' ? 'goal' : 'map';
   track(u.id, 'invoice', { product: p });
   return c.json({ link: await createInvoice(u.id, u.lang, p) });
+});
+
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,100}\.[^\s@]{2,20}$/;
+const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : undefined);
+
+/** Аккаунт: имя, обращение, город, контакты. Контакты — только с отдельным согласием. */
+api.post('/account', async (c) => {
+  const u = c.get('user');
+  const b = await c.req.json<{ name?: string; gender?: string; city?: string; email?: string; phone?: string; contactsConsent?: boolean; news?: boolean }>();
+  const email = clean(b.email, 160);
+  const phone = clean(b.phone, 20)?.replace(/[^\d+]/g, '');
+  if (email && !EMAIL_RE.test(email)) return c.json({ error: 'bad_email' }, 400);
+  if (phone && !/^\+?\d{7,15}$/.test(phone)) return c.json({ error: 'bad_phone' }, 400);
+  if ((email || phone) && !b.contactsConsent) return c.json({ error: 'consent_required' }, 400);
+  updateUser(u.id, {
+    name: clean(b.name, 60) || null,
+    gender: b.gender === 'm' || b.gender === 'f' ? b.gender : null,
+    city: clean(b.city, 80) || null,
+    email: email || null,
+    phone: phone || null,
+    contacts_consent_at: b.contactsConsent ? (u.contacts_consent_at ?? new Date().toISOString()) : null,
+    news: b.news && b.contactsConsent ? 1 : 0,
+  });
+  track(u.id, 'account_saved');
+  return c.json(state(getUser(u.id)!));
+});
+
+/** Удалить аккаунт и все данные по просьбе человека. Необратимо — клиент спрашивает подтверждение. */
+api.delete('/account', (c) => {
+  deleteUser(c.get('user').id);
+  return c.json({ ok: true });
 });
 
 /** События с клиента для воронки: экран оплаты показан, оффер открыт и т.п. */

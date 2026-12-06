@@ -18,6 +18,7 @@ interface TgWebApp {
   expand(): void;
   openInvoice(url: string, cb: (status: 'paid' | 'cancelled' | 'failed' | 'pending') => void): void;
   openTelegramLink(url: string): void;
+  requestContact?: (cb: (shared: boolean) => void) => void;
   HapticFeedback?: { impactOccurred(s: 'light' | 'medium'): void; notificationOccurred(t: 'success' | 'error'): void };
   BackButton?: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   disableVerticalSwipes?: () => void;
@@ -57,6 +58,14 @@ export function openInvoice(link: string): Promise<'paid' | 'cancelled' | 'faile
   return new Promise((resolve) => {
     if (!tg) return resolve('failed');
     tg.openInvoice(link, resolve);
+  });
+}
+
+/** Поделиться номером из Telegram: человек подтверждает в окне Telegram, номер приходит боту. */
+export function requestContact(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (!tg?.requestContact) return resolve(false);
+    tg.requestContact(resolve);
   });
 }
 
