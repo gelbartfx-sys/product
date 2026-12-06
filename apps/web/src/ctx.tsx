@@ -1,16 +1,17 @@
 import { createContext, useContext } from 'react';
+import type { JourneyAction, Stage } from '@karta/core';
 import type { State } from './api';
 import type { Dict } from './i18n';
-
-export type Tab = 'today' | 'reading' | 'path' | 'plan';
 
 export interface AppCtx {
   state: State;
   t: Dict;
-  refresh: () => Promise<State>;
   setState: (s: State) => void;
-  buy: (product: 'ikigai' | 'map') => Promise<boolean>;
-  go: (tab: Tab) => void;
+  /** Действие на пути: сразу перерисовывает экран следующего шага. */
+  act: (a: JourneyAction) => Promise<boolean>;
+  buy: () => Promise<boolean>;
+  /** Задержать текущий экран, пока человек дочитывает (инсайт последнего теста). null — отпустить. */
+  hold: (s: Stage | null) => void;
 }
 
 export const Ctx = createContext<AppCtx | null>(null);

@@ -5,3 +5,5 @@ export * from './blocks.js';
 export * from './ikigai.js';
 export * from './actionMap.js';
 export * from './spheres.js';
+export * from './journeyText.js';
+export * from './journey.js';

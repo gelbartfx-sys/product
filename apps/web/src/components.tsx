@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { SPHERES, type SphereId } from '@karta/core';
-import { api } from './api';
 import { useApp } from './ctx';
-import type { Step } from './journey';
-import { DEMO, haptic, tg } from './tg';
+import { haptic, tg } from './tg';
 
 /** Порядковый номер для задержки входа плитки (tile-in). */
 export const st = (i: number, extra?: CSSProperties) => ({ '--i': i, ...extra }) as CSSProperties;
@@ -85,47 +82,7 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   );
 }
 
-/** Иконка раздела разбора — по смыслу раздела. */
-export const BLOCK_ICON: Record<string, string> = {
-  card: 'eye', money: 'coins', talents: 'spark', comfort: 'battery',
-  lesson: 'anchor', interplay: 'link', forecast: 'calendar', purpose: 'compass',
-};
-
-/** Иконка сферы прокачки. */
-export const SPHERE_ICON: Record<SphereId, string> = {
-  work: 'briefcase', money: 'coins', skills: 'spark', body: 'bolt',
-  people: 'users', visibility: 'megaphone', order: 'grid', joy: 'sun',
-};
-
 /* ---------- дуга и кольцо прогресса ---------- */
-
-export function Gauge({ part, total, label, sub }: { part: number; total: number; label: string; sub: string }) {
-  const pct = total ? Math.round((part / total) * 100) : 0;
-  const drawn = useDrawn(pct);
-  const R = 70;
-  const len = Math.PI * R * 1.5; // дуга 270°
-  return (
-    <div className="gauge">
-      <svg viewBox="0 0 180 160" aria-hidden>
-        <defs>
-          <linearGradient id="gg" x1="0" x2="1" y1="1" y2="0">
-            <stop offset="0" stopColor="var(--accent)" />
-            <stop offset=".55" stopColor="var(--green)" />
-            <stop offset="1" stopColor="var(--amber)" />
-          </linearGradient>
-        </defs>
-        <circle cx="90" cy="88" r={R} className="g-track" strokeDasharray={`${len} 999`} transform="rotate(135 90 88)" />
-        <circle cx="90" cy="88" r={R} className="g-arc" stroke="url(#gg)" strokeDasharray={`${len} 999`}
-          style={{ strokeDashoffset: len * (1 - drawn / 100) }} transform="rotate(135 90 88)" />
-      </svg>
-      <div className="g-center">
-        <span className="g-label">{label}</span>
-        <span className="g-num"><Count value={pct} /><small>%</small></span>
-        <span className="g-sub">{sub}</span>
-      </div>
-    </div>
-  );
-}
 
 /** Маленькое кольцо, как в фитнес-трекере. */
 export function Ring({ pct, size = 52, color = 'var(--green)' }: { pct: number; size?: number; color?: string }) {
@@ -141,48 +98,6 @@ export function Ring({ pct, size = 52, color = 'var(--green)' }: { pct: number; 
   );
 }
 
-/* ---------- профиль прокачки: паутинка по 8 сферам, как карточка игрока ---------- */
-
-export function Radar({ potential, realized, short }: {
-  potential: Record<SphereId, number>;
-  realized?: Partial<Record<SphereId, number>>;
-  short: Record<SphereId, string>;
-}) {
-  const C = [160, 132];
-  const R = 92;
-  const n = SPHERES.length;
-  const pt = (i: number, v: number) => {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
-    return [C[0] + Math.cos(a) * R * (v / 100), C[1] + Math.sin(a) * R * (v / 100)];
-  };
-  const poly = (vals: number[]) => vals.map((v, i) => pt(i, v).map((x) => x.toFixed(1)).join(',')).join(' ');
-  const pot = SPHERES.map((s) => potential[s.id] ?? 0);
-  const real = realized ? SPHERES.map((s) => Math.max(4, realized[s.id] ?? 0)) : null;
-  const top = new Set([...SPHERES].sort((a, b) => (potential[b.id] ?? 0) - (potential[a.id] ?? 0)).slice(0, 3).map((s) => s.id));
-  return (
-    <svg className="radar" viewBox="0 0 320 264" role="img" aria-label="profile">
-      {[25, 50, 75, 100].map((v) => <polygon key={v} points={poly(SPHERES.map(() => v))} className="r-grid" />)}
-      {SPHERES.map((s, i) => {
-        const [x, y] = pt(i, 100);
-        return <line key={s.id} x1={C[0]} y1={C[1]} x2={x} y2={y} className="r-axis" />;
-      })}
-      <polygon points={poly(pot)} className="r-pot" style={{ transformOrigin: `${C[0]}px ${C[1]}px` }} />
-      {real && <polygon points={poly(real)} className="r-real" style={{ transformOrigin: `${C[0]}px ${C[1]}px` }} />}
-      {SPHERES.map((s, i) => {
-        const [x, y] = pt(i, pot[i]);
-        return <circle key={s.id} cx={x} cy={y} r={top.has(s.id) ? 4.5 : 3} className={top.has(s.id) ? 'r-dot top' : 'r-dot'} style={st(i)} />;
-      })}
-      {SPHERES.map((s, i) => {
-        const [x, y] = pt(i, 122);
-        const anchor = Math.abs(x - C[0]) < 8 ? 'middle' : x > C[0] ? 'start' : 'end';
-        return (
-          <text key={s.id} x={x} y={y + 4} textAnchor={anchor} className={top.has(s.id) ? 'r-label top' : 'r-label'}>{short[s.id]}</text>
-        );
-      })}
-    </svg>
-  );
-}
-
 /* ---------- переключатель как плитки On/Off ---------- */
 
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {
@@ -191,34 +106,6 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: () => v
       <span className="knob" />
     </button>
   );
-}
-
-/* ---------- текст разбора ---------- */
-
-function inline(s: string): ReactNode[] {
-  return s.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-    part.startsWith('**') && part.endsWith('**') ? <strong key={i}>{part.slice(2, -2)}</strong> : part,
-  );
-}
-
-export function Reading({ text }: { text: string }) {
-  const out: ReactNode[] = [];
-  let list: string[] = [];
-  const flush = () => {
-    if (list.length) out.push(<ul key={`u${out.length}`} className="rise" style={st(out.length)}>{list.map((l, i) => <li key={i}>{inline(l)}</li>)}</ul>);
-    list = [];
-  };
-  text.split('\n').forEach((raw) => {
-    const l = raw.trim();
-    if (!l) return flush();
-    const h = l.match(/^#{1,3}\s+(.*)/);
-    const li = l.match(/^(?:[-•●📍*]|\d+\.)\s+(.*)/);
-    if (h) { flush(); out.push(<h3 key={`h${out.length}`} className="rise" style={st(out.length)}>{inline(h[1])}</h3>); }
-    else if (li) list.push(li[1]);
-    else { flush(); out.push(<p key={`p${out.length}`} className="rise" style={st(out.length)}>{inline(l)}</p>); }
-  });
-  flush();
-  return <div className="reading">{out}</div>;
 }
 
 /* ---------- экран поверх: въезжает справа, «назад» — кнопкой Telegram ---------- */
@@ -233,7 +120,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   }, [onClose]);
   return (
     <div className="sheet">
-      {!tg && <button className="pill back" onClick={onClose}>← {t.matrix.back}</button>}
+      {!tg && <button className="pill back" onClick={onClose}>← {t.back}</button>}
       {title && <h2 className="rise">{title}</h2>}
       {children}
     </div>
@@ -246,59 +133,6 @@ export function Spinner({ label }: { label: string }) {
     <div className="spinner">
       <span className="orb big" />
       {label && <span>{label}</span>}
-    </div>
-  );
-}
-
-export function ErrorBox({ onRetry }: { onRetry: () => void }) {
-  const { t } = useApp();
-  return (
-    <div className="tile error">
-      <p>{t.error}</p>
-      <button className="btn ghost" onClick={onRetry}>{t.retry}</button>
-    </div>
-  );
-}
-
-/* ---------- оплата: белый «чек» среди тёмного стекла ---------- */
-
-export function Paywall({ product, i = 0, onPaid }: { product: 'ikigai' | 'map'; i?: number; onPaid?: () => void }) {
-  const { t, state, buy } = useApp();
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState('');
-  useEffect(() => { void api.event('paywall_view', { product }); }, [product]);
-  const p = t.paywall;
-  const isMap = product === 'map';
-  const price = isMap ? state.prices.mapMonth : state.prices.ikigai;
-  const onBuy = async () => {
-    if (!tg && !DEMO) return setMsg(p.disabled);
-    setBusy(true);
-    haptic();
-    const ok = await buy(product);
-    setBusy(false);
-    setMsg(ok ? p.paid : p.failed);
-    if (ok) onPaid?.();
-  };
-  return (
-    <div className="receipt tile-in" style={st(i)}>
-      <div className="r-head">
-        <span className="orb" />
-        <span className="r-kicker">{isMap ? p.mapKicker : p.ikigaiKicker}</span>
-      </div>
-      <h2>{isMap ? p.mapTitle : p.ikigaiTitle}</h2>
-      <p className="r-lead">{isMap ? p.mapLead : p.ikigaiLead}</p>
-      <ul className="r-items">
-        {(isMap ? p.mapItems : p.ikigaiItems).map((x, n) => (
-          <li key={x} className="rise" style={st(n + 2)}>{x}</li>
-        ))}
-      </ul>
-      <div className="r-total">
-        <span>{isMap ? p.month : p.once}</span>
-        <strong><Count value={price} /> ⭐</strong>
-      </div>
-      <button className="btn primary wide" disabled={busy} onClick={onBuy}>{p.buy}</button>
-      {DEMO && !msg && <p className="r-note">{state.user.lang === 'ru' ? 'Демо: оплата проходит сразу, звёзды не списываются' : 'Demo: payment goes through instantly, no Stars are charged'}</p>}
-      {msg && <p className="r-note">{msg}</p>}
     </div>
   );
 }
@@ -363,41 +197,49 @@ export function ListenButton({ text, ready = true }: { text: string; ready?: boo
   );
 }
 
-/* ---------- один следующий шаг в конце каждого экрана ---------- */
 
-export function NextCard({ step, onGo, i = 0 }: { step: Step; onGo: () => void; i?: number }) {
+/* ---------- полоска шагов настройки: человек всегда видит, где он и что дальше ---------- */
+
+export function StepBar({ i, labels, why }: { i: number; labels: string[]; why: string }) {
   const { t } = useApp();
-  const n = t.next;
-  let title = '', text = '', cta = '', icon = 'arrow';
-  switch (step.kind) {
-    case 'block':
-      title = step.first ? n.start : step.block.title;
-      text = step.block.teaser;
-      cta = n.read;
-      icon = BLOCK_ICON[step.block.id] ?? icon;
-      break;
-    case 'form': title = n.formTitle; text = n.formText; cta = n.formCta; icon = 'spark'; break;
-    case 'buy':
-      title = step.product === 'ikigai' ? n.ikigaiTitle : n.mapTitle;
-      text = step.product === 'ikigai' ? n.ikigaiText : n.mapText;
-      cta = step.product === 'ikigai' ? n.ikigaiCta : n.mapCta;
-      icon = step.product === 'ikigai' ? 'compass' : 'target';
-      break;
-    case 'quiz': title = n.quizTitle; text = n.quizText; cta = n.quizCta; icon = 'compass'; break;
-    case 'today': title = n.todayTitle; text = n.todayText; cta = n.todayCta; icon = 'flame'; break;
-  }
   return (
-    <button className="next-card tile-in" style={st(i)} onClick={() => { haptic(); onGo(); }}>
-      <span className="next-glow" aria-hidden />
-      <span className="kicker"><span className="dot green" />{n.kicker}</span>
-      <span className="next-row">
-        <span className="ico-badge big"><Icon name={icon} size={20} /></span>
-        <span className="next-body">
-          <span className="next-title">{title}</span>
-          <span className="next-text">{text}</span>
-        </span>
-      </span>
-      <span className="next-cta">{cta} <span aria-hidden>→</span></span>
-    </button>
+    <div className="stepbar rise">
+      <div className="sb-track">
+        {labels.map((l, n) => <span key={l} className={n < i ? 'sb-seg on' : 'sb-seg'} />)}
+      </div>
+      <div className="sb-row">
+        <span className="sb-step">{t.step(i, labels.length)} · {labels[i - 1]}</span>
+      </div>
+      <p className="sb-why">{why}</p>
+    </div>
+  );
+}
+
+/* ---------- выбор одного варианта: заливка от центра, выбор сразу ведёт дальше ---------- */
+
+export function Choice({ options, value, onPick, start = 2 }: { options: string[]; value?: number; onPick: (i: number) => void; start?: number }) {
+  return (
+    <div className="options col">
+      {options.map((o, n) => (
+        <button key={o} className={value === n ? 'opt on tile-in' : 'opt tile-in'} style={st(n + start)} onClick={() => { haptic(); onPick(n); }}>
+          <span>{o}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- шкала самочувствия 1–10 ---------- */
+
+export function Scale({ value, onPick, lo, hi }: { value?: number; onPick: (v: number) => void; lo: string; hi: string }) {
+  return (
+    <div className="scale tile-in" style={st(2)}>
+      <div className="scale-row">
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((v) => (
+          <button key={v} className={value === v ? 'sc on' : 'sc'} onClick={() => { haptic(); onPick(v); }}>{v}</button>
+        ))}
+      </div>
+      <div className="scale-cap"><span>{lo}</span><span>{hi}</span></div>
+    </div>
   );
 }

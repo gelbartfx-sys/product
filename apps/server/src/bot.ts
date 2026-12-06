@@ -9,27 +9,27 @@ export type Product = 'ikigai' | 'map';
 
 const T = {
   ru: {
-    hello: 'Узнай, в чём ты сильнее, чем думаешь. Укажи дату рождения — и бесплатно получишь свой профиль: как тебя видят и где твои деньги.',
-    open: 'Открыть мой профиль',
-    menu: 'Карта',
-    paid: { ikigai: 'Оплата прошла. Открывай приложение: 9 вопросов уже ждут.', map: 'Подписка активна. Карта на 90 дней и трекер открыты.' },
-    support: 'По вопросам оплаты напиши сюда в ответ — мы ответим в течение суток. Возврат звёзд возможен, если разбор ещё не был сформирован.',
-    title: { ikigai: 'Твоё дело: 9 вопросов и карта', map: 'Карта на 90 дней' },
+    hello: 'Посмотри, на что ты способен на самом деле. За 10 минут: твои сильные стороны, зона роста и направление, куда расти.',
+    open: 'Собрать мою карту',
+    menu: 'Мой путь',
+    paid: { ikigai: 'Оплата прошла. Открывай приложение.', map: 'Сопровождение открыто. Возвращайся в приложение: поставим цель и соберём план под твой ритм.' },
+    support: 'По вопросам оплаты напиши сюда в ответ — мы ответим в течение суток. Возврат звёзд возможен, если план ещё не был собран.',
+    title: { ikigai: 'Твоё дело: 9 вопросов и карта', map: 'Сопровождение к цели' },
     desc: {
-      ikigai: 'Ещё 3 раздела, 9 вопросов и личная карта твоего дела с тремя экспериментами на 30 дней',
-      map: 'План на 90 дней по 8 сферам, шаги на каждый день, уровни прокачки и напоминания',
+      ikigai: 'Полный разбор, 9 вопросов и личная карта из 10 разделов с тремя экспериментами на 30 дней',
+      map: 'Рекомендации по сильным сторонам, разбор зоны роста, измеримая цель, план на 4 недели под твой ритм и ежедневный трекер',
     },
   },
   en: {
-    hello: 'Find out where you are stronger than you think. Enter your birth date and get your profile for free: how people see you and where your money is.',
-    open: 'Open my profile',
-    menu: 'Map',
-    paid: { ikigai: 'Payment received. Open the app: your 9 questions are waiting.', map: 'Subscription active. Your 90-day map and tracker are open.' },
-    support: 'For payment questions, reply here and we will answer within a day. Stars can be refunded if the reading has not been generated yet.',
-    title: { ikigai: 'Your path: 9 questions and a map', map: '90-day map' },
+    hello: 'See what you are really capable of. In 10 minutes: your strengths, your growth zone and the direction to grow in.',
+    open: 'Build my map',
+    menu: 'My path',
+    paid: { ikigai: 'Payment received. Open the app.', map: 'Guidance unlocked. Back to the app: let\'s set your goal and build a plan around your rhythm.' },
+    support: 'For payment questions, reply here and we will answer within a day. Stars can be refunded if the plan has not been built yet.',
+    title: { ikigai: 'Your path: 9 questions and a map', map: 'Guidance to your goal' },
     desc: {
-      ikigai: '3 more sections, 9 questions and a personal path map with three 30-day experiments',
-      map: 'A 90-day plan across 8 areas, daily steps, levels and reminders',
+      ikigai: 'Full reading, 9 questions and a personal 10-section map with three 30-day experiments',
+      map: 'Advice on your strengths, a growth-zone breakdown, a measurable goal, a 4-week plan around your rhythm and a daily tracker',
     },
   },
 } satisfies Record<Lang, unknown>;

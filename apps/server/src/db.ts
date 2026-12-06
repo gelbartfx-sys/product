@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
-import type { Access, Answer, ActionMap, Lang } from '@karta/core';
+import { emptyJourney, type Access, type Answer, type ActionMap, type JourneyData, type Lang } from '@karta/core';
 
 fs.mkdirSync(path.dirname(config.dbPath), { recursive: true });
 export const db = new DatabaseSync(config.dbPath);
@@ -49,6 +49,10 @@ CREATE TABLE IF NOT EXISTS events (
 );
 `);
 
+// миграции для уже созданных баз
+const cols = new Set((db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name));
+if (!cols.has('journey_json')) db.exec('ALTER TABLE users ADD COLUMN journey_json TEXT'); // весь путь человека: профиль, ответы, цель, план, отметки
+
 export interface UserRow {
   id: number;
   lang: Lang;
@@ -62,6 +66,7 @@ export interface UserRow {
   tz_offset: number;
   remind_hour: number;
   last_remind: string | null;
+  journey_json: string | null;
 }
 
 export function getUser(id: number): UserRow | undefined {
@@ -74,7 +79,7 @@ export function ensureUser(id: number, lang: Lang, source?: string | null): User
   return getUser(id)!;
 }
 
-const UPDATABLE = ['lang', 'birth_date', 'consent_at', 'form_json', 'form_done', 'ikigai_paid', 'sub_until', 'tz_offset', 'remind_hour', 'last_remind'] as const;
+const UPDATABLE = ['lang', 'birth_date', 'consent_at', 'form_json', 'form_done', 'ikigai_paid', 'sub_until', 'tz_offset', 'remind_hour', 'last_remind', 'journey_json'] as const;
 type Updatable = (typeof UPDATABLE)[number];
 
 export function updateUser(id: number, patch: Partial<Pick<UserRow, Updatable>>) {
@@ -90,6 +95,19 @@ export function access(u: UserRow): Access {
     ikigaiPaid: !!u.ikigai_paid,
     mapActive: !!u.sub_until && new Date(u.sub_until).getTime() > Date.now(),
   };
+}
+
+export function getJourney(u: UserRow): JourneyData {
+  if (!u.journey_json) return emptyJourney();
+  try {
+    return { ...emptyJourney(), ...(JSON.parse(u.journey_json) as JourneyData) };
+  } catch {
+    return emptyJourney();
+  }
+}
+
+export function saveJourney(id: number, d: JourneyData) {
+  updateUser(id, { journey_json: JSON.stringify(d) });
 }
 
 export function getAnswers(userId: number): Record<number, Answer> {

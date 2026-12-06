@@ -1,27 +1,33 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { api, K, type State } from './api';
-import { drop, idle, warm } from './cache';
-import { Ctx, scrollTop, type Tab } from './ctx';
+import type { JourneyAction, Stage } from '@karta/core';
+import { api, type State } from './api';
+import { Ctx, scrollTop, type AppCtx } from './ctx';
 import { DICT } from './i18n';
 import { DEMO, firstName, haptic, openInvoice } from './tg';
-import { demoCreator, demoReset, demoSetCreator } from './demo';
-import { clearRead } from './journey';
-import { Icon, Spinner } from './components';
-import { Onboarding } from './screens/Onboarding';
-import { HomeScreen } from './screens/HomeScreen';
-import { ReadingScreen } from './screens/ReadingScreen';
-import { IkigaiScreen } from './screens/IkigaiScreen';
-import { MapScreen } from './screens/MapScreen';
+import { demoCreator, demoReset, demoSetCreator, demoShiftDays } from './demo';
+import { Spinner } from './components';
+import { DirectionStep, GoalStep, Offer, PlanStep, ProfileStep, ResultStep, ReviewStep, TestsStep, TrackStep } from './screens/Path';
 
-const TABS: Tab[] = ['today', 'reading', 'path', 'plan'];
-const ICONS: Record<Tab, string> = { today: 'home', reading: 'book', path: 'compass', plan: 'target' };
+/** Порядок шагов пути: по нему выбирается направление перехода. */
+const ORDER: Stage[] = ['profile', 'tests', 'result', 'direction', 'goal', 'plan', 'track', 'review'];
+
+const SCREENS: Record<Stage, () => ReactNode> = {
+  profile: () => <ProfileStep />,
+  tests: () => <TestsStep />,
+  result: () => <ResultStep />,
+  direction: () => <DirectionStep />,
+  goal: () => <GoalStep />,
+  plan: () => <PlanStep />,
+  track: () => <TrackStep />,
+  review: () => <ReviewStep />,
+};
 
 type VT = { startViewTransition?: (cb: () => void) => unknown };
 
 /**
- * Смена раздела как в V25: старый уходит со сдвигом и размытием, новый въезжает
- * по направлению (--dir), плитки нового раздела заново входят друг за другом.
+ * Смена шага как в V25: старый экран уходит со сдвигом и размытием, новый въезжает
+ * по направлению (--dir), плитки нового экрана заново входят друг за другом.
  */
 function transition(dir: number, update: () => void) {
   document.documentElement.style.setProperty('--dir', String(dir));
@@ -30,48 +36,67 @@ function transition(dir: number, update: () => void) {
   else update();
 }
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export function App() {
-  const [state, setState] = useState<State | null>(null);
+  const [state, setRaw] = useState<State | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<Tab>('today');
+  const [offer, setOffer] = useState(true);
+  const [held, setHeld] = useState<Stage | null>(null);
+  const [toast, setToast] = useState('');
+  const shown = useRef<Stage | null>(null);
+
+  /** Новое состояние с сервера. Если шаг сменился — переход по направлению пути. */
+  const setState = useCallback((s: State) => {
+    const prev = shown.current;
+    const next = s.journey.stage;
+    if (prev && prev !== next && !heldRef.current) {
+      transition(ORDER.indexOf(next) >= ORDER.indexOf(prev) ? 1 : -1, () => { setRaw(s); scrollTop(); });
+    } else setRaw(s);
+  }, []);
+  const heldRef = useRef<Stage | null>(null);
+  const hold = useCallback((s: Stage | null) => {
+    const was = heldRef.current;
+    heldRef.current = s;
+    if (s === null && was) transition(1, () => { setHeld(null); scrollTop(); });
+    else setHeld(s);
+  }, []);
 
   const refresh = useCallback(async () => {
     const s = await api.state();
     setState(s);
     return s;
-  }, []);
+  }, [setState]);
 
   useEffect(() => {
     refresh().catch(() => setFailed(true));
     void api.event('open', { src: new URLSearchParams(location.search).get('src') });
   }, [refresh]);
 
-  // Прогрев в простое: всё, куда ведёт одно касание, заранее в памяти
   useEffect(() => {
-    if (!state?.user.birthDate) return;
-    const { lang, formDone, ikigaiPaid, mapActive } = state.user;
-    let stop = false;
-    idle(async () => {
-      try {
-        if (!formDone && !ikigaiPaid && !mapActive) await warm(K.form(lang), api.form);
-        if (ikigaiPaid || mapActive) await warm(K.questions(lang), api.questions);
-        if (DEMO) return; // в демо тексты и карту пишет Claude — только когда человек их открыл
-        if (mapActive) {
-          await warm(K.actionMap, api.actionMap);
-          await warm(K.today(), api.today);
-        }
-        for (const b of state.blocks ?? []) {
-          if (stop) return;
-          if (b.unlocked) await warm(K.block(lang, b.id), () => api.block(b.id));
-        }
-      } catch { /* прогрев не обязателен */ }
-    });
-    return () => { stop = true; };
-  }, [state]);
+    if (!toast) return;
+    const id = setTimeout(() => setToast(''), 2600);
+    return () => clearTimeout(id);
+  }, [toast]);
 
-  const buy = useCallback(async (product: 'ikigai' | 'map') => {
+  const t = DICT[state?.user.lang ?? 'ru'];
+
+  const act = useCallback(async (a: JourneyAction) => {
     try {
-      const { link } = await api.invoice(product);
+      setState(await api.act(a));
+      return true;
+    } catch (e) {
+      haptic('error');
+      // 402 — подписка закончилась: обновляем вид, путь сам вернёт к оплате
+      if ((e as { status?: number }).status === 402) await refresh().catch(() => undefined);
+      else setToast(t.error);
+      return false;
+    }
+  }, [setState, refresh, t]);
+
+  const buy = useCallback(async () => {
+    try {
+      const { link } = await api.invoice();
       if (link === 'demo') { await refresh(); haptic('success'); return true; }
       const status = await openInvoice(link);
       if (status !== 'paid') return false;
@@ -79,8 +104,8 @@ export function App() {
       // доступ открывает бот после successful_payment — ждём, пока сервер его увидит
       for (let i = 0; i < 10; i++) {
         const s = await refresh();
-        if (product === 'ikigai' ? s.user.ikigaiPaid : s.user.mapActive) return true;
-        await new Promise((r) => setTimeout(r, 1500));
+        if (s.user.paid) return true;
+        await wait(1500);
       }
       return true;
     } catch {
@@ -88,23 +113,18 @@ export function App() {
     }
   }, [refresh]);
 
-  const tabRef = useRef(tab);
-  tabRef.current = tab;
-  const go = useCallback((next: Tab) => {
-    const cur = tabRef.current;
-    if (cur === next) return;
-    transition(TABS.indexOf(next) > TABS.indexOf(cur) ? 1 : -1, () => { setTab(next); scrollTop(); });
-  }, []);
+  const ctx = useMemo<AppCtx | null>(() => state && ({ state, t, setState, act, buy, hold }), [state, t, setState, act, buy, hold]);
 
-  const ctx = useMemo(() => state && ({ state, t: DICT[state.user.lang], refresh, setState, buy, go }), [state, refresh, buy, go]);
+  const showOffer = !!state && state.journey.stage === 'profile' && !state.user.birthDate && offer;
+  useEffect(() => { if (showOffer) void api.event('offer_view'); }, [showOffer]);
 
-  const shell = (body: ReactNode, header?: ReactNode, footer?: ReactNode) => (
+  const shell = (body: ReactNode, header?: ReactNode) => (
     <>
       <div className="room" aria-hidden />
       <div className="window">
         {header}
         <div className="scroller" id="scroller">{body}</div>
-        {footer}
+        {toast && <div className="toast" role="status">{toast}</div>}
       </div>
     </>
   );
@@ -112,65 +132,56 @@ export function App() {
   if (failed) return shell(<div className="screen"><p className="note center">Error. Reopen the app.</p></div>);
   if (!ctx) return shell(<div className="screen"><Spinner label="" /></div>);
 
-  const switchLang = async () => {
-    const lang = ctx.state.user.lang === 'ru' ? 'en' : 'ru';
-    haptic();
-    drop();
-    transition(1, () => undefined);
-    setState(await api.profile({ lang }));
-  };
+  const stage: Stage = held ?? ctx.state.journey.stage;
+  shown.current = stage;
+  const ru = ctx.state.user.lang === 'ru';
   const name = firstName();
-  const idx = TABS.indexOf(tab);
+
+  const switchLang = async () => {
+    haptic();
+    const s = await api.profile({ lang: ru ? 'en' : 'ru' });
+    transition(1, () => setRaw(s));
+  };
+  const demo = async (fn: () => void, dir = 1) => {
+    haptic();
+    fn();
+    heldRef.current = null;
+    setHeld(null);
+    const s = await api.state();
+    transition(dir, () => { setRaw(s); scrollTop(); });
+  };
 
   return (
     <Ctx.Provider value={ctx}>
       {shell(
-        !ctx.state.user.birthDate ? (
-          <Onboarding />
-        ) : (
-          <main key={tab} className="view">
-            {tab === 'today' && <HomeScreen />}
-            {tab === 'reading' && <ReadingScreen />}
-            {tab === 'path' && <IkigaiScreen />}
-            {tab === 'plan' && <MapScreen />}
-          </main>
-        ),
-        <header className="topbar">
-          <div className="brand">
-            <span className="orb" />
-            <span>{ctx.t.appName}</span>
+        <main key={showOffer ? 'offer' : stage} className="view">
+          {showOffer
+            ? <Offer onStart={() => { void api.event('offer_cta'); transition(1, () => setOffer(false)); }} />
+            : SCREENS[stage]()}
+        </main>,
+        <header className="topbar-wrap">
+          <div className="topbar">
+            <div className="brand">
+              <span className="orb" />
+              <span>{t.appName}</span>
+            </div>
+            <div className="row gap">
+              <button className="pill lang" onClick={switchLang}>{ru ? 'EN' : 'RU'}</button>
+              {name && <span className="avatar" title={name}>{name[0]}</span>}
+            </div>
           </div>
-          <div className="row gap">
-            {DEMO && (
-              <>
-                <button className={demoCreator() ? 'pill demo on' : 'pill demo'} onClick={async () => { haptic(); demoSetCreator(!demoCreator()); drop(); transition(1, () => undefined); await refresh(); }}>
-                  {demoCreator() ? (ctx.state.user.lang === 'ru' ? '✦ Создатель' : '✦ Creator') : (ctx.state.user.lang === 'ru' ? 'Клиент' : 'Client')}
-                </button>
-                <button className="pill" onClick={async () => { haptic(); demoReset(); clearRead(); drop(); transition(-1, () => undefined); setTab('today'); await refresh(); }}>
-                  {ctx.state.user.lang === 'ru' ? 'Сброс' : 'Reset'}
-                </button>
-              </>
-            )}
-            <button className="pill lang" onClick={switchLang}>{ctx.state.user.lang === 'ru' ? 'EN' : 'RU'}</button>
-            {name && (
-              <span className="hi">
-                <span className="avatar">{name[0]}</span>
-                {name}
-              </span>
-            )}
-          </div>
-        </header>,
-        ctx.state.user.birthDate ? (
-          <nav className="tabbar" style={{ '--idx': idx, '--n': TABS.length } as CSSProperties}>
-            <span className="tab-pill" aria-hidden />
-            {TABS.map((x) => (
-              <button key={x} className={tab === x ? 'tab on' : 'tab'} onClick={() => { haptic(); go(x); void api.event('tab', { tab: x }); }}>
-                <span className="icon"><Icon name={ICONS[x]} size={20} /></span>
-                <span>{ctx.t.tabs[x]}</span>
+          {DEMO && (
+            <div className="demo-bar">
+              <button className={demoCreator() ? 'pill demo on' : 'pill demo'} onClick={() => demo(() => demoSetCreator(!demoCreator()))}>
+                {demoCreator() ? (ru ? '✦ Создатель' : '✦ Creator') : (ru ? 'Клиент' : 'Client')}
               </button>
-            ))}
-          </nav>
-        ) : undefined,
+              <button className="pill" onClick={() => { setOffer(true); void demo(demoReset, -1); }}>{ru ? 'Сброс' : 'Reset'}</button>
+              {(stage === 'track' || stage === 'review') && (
+                <button className="pill" onClick={() => demo(() => demoShiftDays(7))}>{t.demoShift}</button>
+              )}
+            </div>
+          )}
+        </header>,
       )}
     </Ctx.Provider>
   );

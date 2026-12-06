@@ -1,4 +1,4 @@
-import type { ActionMap, Action, Answer, Lang, SphereId, SphereProgress } from '@karta/core';
+import type { JourneyAction, JourneyView, Lang } from '@karta/core';
 import { tg, DEMO } from './tg';
 import { demoApi } from './demo';
 
@@ -12,7 +12,7 @@ function authHeader() {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, public body: { error?: string; tier?: string; [k: string]: unknown }) {
+  constructor(public status: number, public body: { error?: string; message?: string; [k: string]: unknown }) {
     super(body.error ?? String(status));
   }
 }
@@ -28,86 +28,26 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   return data as T;
 }
 
-export interface BlockInfo {
-  id: string;
-  tier: 'free' | 'form' | 'ikigai' | 'map';
-  unlocked: boolean;
-  title: string;
-  teaser: string;
-  qualities: string[]; // качества человека в этом разделе — без чисел и названий
-}
-
+/** Всё, что нужно экрану: кто человек и на каком он шаге пути. Вид шага считает ядро (journey.ts). */
 export interface State {
-  user: {
-    lang: Lang;
-    birthDate: string | null;
-    consent: boolean;
-    formDone: boolean;
-    ikigaiPaid: boolean;
-    mapActive: boolean;
-    subUntil: string | null;
-    remindHour: number;
-  };
-  prices: { ikigai: number; mapMonth: number };
-  profile?: { seen: string[]; money: string[]; strengths: string[] };
-  spheres?: Record<SphereId, number>; // природная склонность по сферам, 40–95
-  blocks?: BlockInfo[];
+  user: { lang: Lang; birthDate: string | null; consent: boolean; paid: boolean; subUntil: string | null; remindHour: number };
+  price: number;
+  journey: JourneyView;
 }
 
-export interface QuestionDto {
-  id: string;
-  title: string;
-  prompt: string;
-  hint: string;
-  options: string[];
-  max?: number;
-  top?: number;
-  extra?: boolean;
-}
-
-export interface TodayDto {
-  date: string;
-  goal: string;
-  actions: Action[];
-  done: string[];
-  streak: number;
-  cycleDay: number;
-  week: { date: string; count: number }[];
-  spheres: Record<SphereId, SphereProgress>;
-}
-
-/** Ключи прогрева: по ним экраны берут данные из памяти. */
-export const K = {
-  block: (lang: Lang, id: string) => `block:${lang}:${id}`,
-  form: (lang: Lang) => `form:${lang}`,
-  questions: (lang: Lang) => `questions:${lang}`,
-  ikigaiMap: (lang: Lang) => `ikigai-map:${lang}`,
-  actionMap: 'action-map',
-  today: () => `today:${localDate()}`,
-};
-
+/** Сегодняшняя дата по времени человека — по ней считаются дни плана и отметки. */
 export function localDate(d = new Date()) {
-  const off = d.getTimezoneOffset();
-  return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
 const realApi = {
-  state: () => req<State>('GET', '/state'),
+  state: () => req<State>('GET', `/state?date=${localDate()}`),
   profile: (p: { birthDate?: string; consent?: boolean; lang?: Lang }) =>
-    req<State>('POST', '/profile', { ...p, tzOffset: -new Date().getTimezoneOffset() }),
-  block: (id: string) => req<{ id: string; title: string; text: string }>('GET', `/block/${id}`),
-  form: () => req<{ id: string; title: string; options: string[] }[]>('GET', '/form'),
-  submitForm: (f: Record<string, number>) => req<State>('POST', '/form', f),
-  questions: () => req<{ questions: QuestionDto[]; answers: Record<number, Answer>; unlocked: boolean }>('GET', '/questions'),
-  answer: (q: number, a: Answer) => req<{ ok: true }>('PUT', `/answers/${q}`, a),
-  ikigaiMap: () => req<{ text: string }>('GET', '/ikigai-map'),
-  invoice: (product: 'ikigai' | 'map') => req<{ link: string }>('POST', '/invoice', { product }),
-  actionMap: () => req<ActionMap>('GET', '/action-map'),
-  saveActionMap: (m: ActionMap) => req<{ ok: true }>('PUT', '/action-map', m),
-  today: () => req<TodayDto>('GET', `/today?date=${localDate()}`),
-  checkin: (actionId: string, done: boolean) => req<{ ok: true }>('POST', '/checkin', { date: localDate(), actionId, done }),
+    req<State>('POST', '/profile', { ...p, tzOffset: -new Date().getTimezoneOffset(), date: localDate() }),
+  act: (action: JourneyAction) => req<State>('POST', '/journey', { action, date: localDate() }),
+  invoice: () => req<{ link: string }>('POST', '/invoice', {}),
   event: (name: string, meta?: Record<string, unknown>) => req('POST', '/event', { name, meta }).catch(() => undefined),
 };
 
-/** В демо-сборке (vite --mode demo) всё считается в браузере, без сервера и Telegram. */
+/** В демо-сборке (vite --mode demo) тот же путь считается в браузере — без сервера и Telegram. */
 export const api: typeof realApi = DEMO ? (demoApi as unknown as typeof realApi) : realApi;
