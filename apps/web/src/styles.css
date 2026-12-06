@@ -159,6 +159,9 @@ button:active:not(:disabled), .todo-row:active { transform: scale(.95); transiti
 .btn.ghost { background: var(--tile); box-shadow: inset 0 0 0 1px var(--stroke); }
 .btn:disabled { opacity: .38; box-shadow: none; }
 .btn.primary:disabled { opacity: 1; background: #2a2c55; color: rgba(255, 255, 255, .45); }
+/* изумрудная кнопка — главные шаги воронки: «Собрать мою карту» */
+.btn.emerald { background: linear-gradient(180deg, #3ae6a4, #10b77f); color: #03251a;
+  box-shadow: 0 10px 28px rgba(16, 183, 127, .42), inset 0 1px 0 rgba(255, 255, 255, .45); }
 .btn.wide { width: 100%; margin-top: 12px; }
 .btn.grow { flex: 1; }
 

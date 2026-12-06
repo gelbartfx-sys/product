@@ -63,7 +63,7 @@ export function Offer({ onStart }: { onStart: () => void }) {
             </li>
           ))}
         </ol>
-        <button className="btn primary wide tile-in" style={st(5)} onClick={() => { haptic(); onStart(); }}>{b.cta}</button>
+        <button className="btn primary emerald wide tile-in" style={st(5)} onClick={() => { haptic(); onStart(); }}>{b.cta}</button>
       </div>
     );
   }
@@ -80,7 +80,7 @@ export function Offer({ onStart }: { onStart: () => void }) {
           </div>
         ))}
       </div>
-      <button className="btn primary wide tile-in" style={st(5)} onClick={() => { haptic(); void api.event('offer_cta'); setPhase('bridge'); scrollTop(); }}>{o.cta}</button>
+      <button className="btn primary emerald wide tile-in" style={st(5)} onClick={() => { haptic(); void api.event('offer_cta'); setPhase('bridge'); scrollTop(); }}>{o.cta}</button>
       <p className="note center tile-in" style={st(6)}>{o.note}</p>
     </div>
   );
@@ -307,7 +307,7 @@ export function TestsStep() {
               <span className="muted">{k.blockDone(doneBlocks, v.tests.length)}</span>
               <Meter value={doneBlocks} max={v.tests.length} />
             </div>
-            <button className="btn primary wide" onClick={() => {
+            <button className={shownBlock < v.tests.length - 1 ? 'btn primary wide' : 'btn primary emerald wide'} onClick={() => {
               haptic();
               if (shownBlock < v.tests.length - 1) { setShownBlock(shownBlock + 1); setPhase('intro'); scrollTop(); }
               else { justTested = true; hold(null); }
