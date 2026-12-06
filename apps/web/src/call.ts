@@ -31,6 +31,8 @@ export interface Call {
   mute(on: boolean): void;
   /** Касание знака: перебить Ики или (в демо) начать говорить. */
   tap(): void;
+  /** Голос Ики: выключен — ответы только текстом на экране. */
+  speakerOn(on: boolean): void;
   on(e: CallEvents): () => void;
   readonly state: CallState;
 }
@@ -89,6 +91,7 @@ class VoiceCall extends Base implements Call {
   private asked = '';
   private streamDone = true;
   private speaking = false;
+  private silent = false;       // голос Ики выключен — только текст
 
   constructor(private lang: Lang, private serverVoice: boolean) { super(); }
 
@@ -195,7 +198,7 @@ class VoiceCall extends Base implements Call {
     this.abort = new AbortController();
     this.streamDone = false;
     let reply = '';
-    const ph = new Phrases((s) => { if (my === this.turn) this.speaker!.say(s); });
+    const ph = new Phrases((s) => { if (my === this.turn && !this.silent) this.speaker!.say(s); });
     try {
       const r = await api.coachSend(text, (d) => {
         if (my !== this.turn) return;
@@ -238,6 +241,11 @@ class VoiceCall extends Base implements Call {
 
   tap() {
     if (this.state === 'speaking' || this.state === 'thinking') { this.interrupt(false); this.set('listening'); }
+  }
+
+  speakerOn(on: boolean) {
+    this.silent = !on;
+    if (!on) this.speaker?.stop(); // договаривать не нужно — ответ уже на экране
   }
 
   mute(on: boolean) {
@@ -315,6 +323,7 @@ class DemoCall extends Base implements Call {
   private abort: AbortController | null = null;
   private turn = 0;
   private lines = 0;
+  private silent = false;
 
   constructor(private lang: Lang) { super(); }
 
@@ -365,7 +374,7 @@ class DemoCall extends Base implements Call {
     // после последней фразы ответа — ждём касания (диктовка без касания не включается)
     const settle = () => { if (my === this.turn && done && this.lines === 0) this.set('paused'); };
     const ph = new Phrases((s) => {
-      if (my !== this.turn || !this.tts) return;
+      if (my !== this.turn || !this.tts || this.silent) return;
       this.lines++;
       this.set('speaking');
       void this.tts.add([{ text: s, language: this.lang }]).catch(() => undefined).finally(() => { this.lines--; settle(); });
@@ -381,6 +390,11 @@ class DemoCall extends Base implements Call {
   }
 
   mute() { /* в демо микрофон включается только касанием */ }
+
+  speakerOn(on: boolean) {
+    this.silent = !on;
+    if (!on) { void this.tts?.stop().catch(() => undefined); if (this.state === 'speaking') this.set('paused'); }
+  }
 
   end() {
     this.turn++;

@@ -145,6 +145,8 @@ const realApi = {
   saveAccount: (a: AccountInput) => req<State>('POST', '/account', a),
   deleteAccount: () => req<{ ok: boolean }>('DELETE', '/account'),
   event: (name: string, meta?: Record<string, unknown>) => req('POST', '/event', { name, meta }).catch(() => undefined),
+  /** Перенос пути из демо в аккаунт (после подтверждения на экране переноса). */
+  importDemo: (data: unknown) => req<State>('POST', '/import', data),
   coach: () => req<CoachState>('GET', '/coach'),
   coachSend,
   coachClear: () => req<{ ok: boolean }>('DELETE', '/coach'),

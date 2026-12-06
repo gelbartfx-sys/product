@@ -12,7 +12,8 @@ import { DirectionStep, GoalStep, Offer, PlanStep, ProfileStep, RenewStep, Resul
 import { Menu } from './screens/Menu';
 import { Coach } from './screens/Coach';
 import { Login } from './screens/Login';
-import { takeLink } from './deeplink';
+import { takeImport, takeLink } from './deeplink';
+import { TransferIn, TransferOut } from './screens/Transfer';
 
 /** Порядок шагов пути: по нему выбирается направление перехода. */
 const ORDER: Stage[] = ['profile', 'tests', 'result', 'direction', 'goal', 'plan', 'track', 'review', 'renew'];
@@ -50,6 +51,9 @@ export function App() {
   const [needLogin, setNeedLogin] = useState(false);
   // Ики открыт поверх пути; prefill — готовый вопрос (например, о задаче)
   const [coach, setCoach] = useState<{ prefill?: string } | null>(() => (takeLink('coach') !== null ? {} : null));
+  // перенос из демо: ссылка #import=… (в приложении) и экран «Перенести в приложение» (в демо)
+  const [importCode, setImportCode] = useState<string | null>(() => (DEMO ? null : takeImport()));
+  const [transferOut, setTransferOut] = useState(false);
   const [offer, setOffer] = useState(true);
   const [held, setHeld] = useState<Stage | null>(null);
   const [toast, setToast] = useState('');
@@ -182,8 +186,12 @@ export function App() {
   return (
     <Ctx.Provider value={ctx}>
       {shell(
-        <main key={coach ? 'coach' : menu ? `menu-${menu}` : showOffer ? 'offer' : stage} className="view">
-          {coach && !showOffer
+        <main key={importCode ? 'import' : transferOut ? 'transfer' : coach ? 'coach' : menu ? `menu-${menu}` : showOffer ? 'offer' : stage} className="view">
+          {importCode
+            ? <TransferIn code={importCode} onDone={() => transition(1, () => { setImportCode(null); setOffer(false); scrollTop(); })} />
+            : transferOut
+            ? <TransferOut onClose={() => transition(-1, () => { setTransferOut(false); scrollTop(); })} />
+            : coach && !showOffer
             ? <Coach prefill={coach.prefill} onClose={closeCoach} />
             : menu
             ? <Menu section={menu} onNav={(m) => transition(m === 'root' ? -1 : 1, () => { setMenu(m); scrollTop(); })} onClose={closeMenu} />
@@ -214,6 +222,9 @@ export function App() {
                 {demoCreator() ? (ru ? '✦ Создатель' : '✦ Creator') : (ru ? 'Клиент' : 'Client')}
               </button>
               <button className="pill" onClick={() => { setOffer(true); setMenu(null); void demo(demoReset, -1); }}>{ru ? 'Сброс' : 'Reset'}</button>
+              {ctx.state.user.birthDate && (
+                <button className="pill" onClick={() => { haptic(); transition(1, () => { setTransferOut(true); scrollTop(); }); }}>{t.transfer.pill}</button>
+              )}
               {(showOffer || stage === 'profile' || stage === 'tests') && (
                 <button className="pill" onClick={() => { setOffer(false); void demo(demoFill); }}>{t.demoFill}</button>
               )}

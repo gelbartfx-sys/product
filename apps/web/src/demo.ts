@@ -161,7 +161,14 @@ export const demoApi = {
   tts: async () => null,
   stt: async () => '',
   config: async () => ({ botUsername: null }),
+  importDemo: async () => state(),
 };
+
+/** Что перенести из демо в аккаунт приложения: дата, профиль, ответы, цель и план, имя. */
+export function demoTransfer() {
+  const d = D();
+  return { birthDate: d.birthDate, lang: d.lang, journey: d.journey, name: d.account.name, gender: d.account.gender, city: d.account.city };
+}
 
 interface Sample {
   (input: { role: 'user' | 'assistant'; content: string }[], o?: { onText?: (u: { text: string }) => void; signal?: AbortSignal; cache?: boolean; modelTier?: 'quick' | 'default' }): Promise<{ text: string }>;

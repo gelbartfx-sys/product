@@ -730,3 +730,12 @@ button.todo-body { flex: 1; text-align: left; padding: 0; align-items: flex-star
   background: linear-gradient(135deg, rgba(62, 240, 160, .14), rgba(62, 240, 160, .04)); box-shadow: inset 0 0 0 1px var(--mint-line); }
 .call-cta .round-btn { width: 42px; height: 42px; }
 @media (prefers-reduced-motion: reduce) { .call-ring { animation: none !important; } .call-orb-in { transition: none; } }
+
+/* ссылки, оформленные кнопкой */
+a.btn { display: block; text-align: center; text-decoration: none; }
+
+/* поле ввода как в Claude: диктовка — прозрачная круглая, голосовой режим — изумрудная */
+.icon-round { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; color: var(--soft);
+  background: var(--tile); box-shadow: inset 0 0 0 1px var(--stroke); }
+.call-text { position: absolute; left: 14px; top: 8px; display: inline-flex; align-items: center; gap: 6px; }
+.call { position: relative; }

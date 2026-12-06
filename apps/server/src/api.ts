@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { stream } from 'hono/streaming';
-import { apply, parseBirthDate, normalizeLang, view, LANGS, type Ctx, type JourneyAction, type Lang } from '@karta/core';
+import { apply, parseBirthDate, normalizeLang, sanitizeJourney, view, LANGS, type Ctx, type JourneyAction, type Lang } from '@karta/core';
 import { authFromHeader } from './auth.js';
 import { config } from './config.js';
 import {
@@ -180,6 +180,36 @@ api.post('/event', async (c) => {
   if (!CLIENT_EVENTS.has(name)) return c.json({ error: 'bad_event' }, 400);
   await track(u.id, name, { ...meta, source: u.source, lang: u.lang as Lang });
   return c.json({ ok: true });
+});
+
+/**
+ * Перенос из демо: дата рождения, профиль, ответы, цель и план, которые человек уже заполнил в демо-ссылке.
+ * Всё проверяется ядром (sanitizeJourney); доступ и оплата не переносятся. Человек подтверждает перенос на экране.
+ */
+api.post('/import', async (c) => {
+  const u = c.get('user');
+  const b = await c.req.json<{ birthDate?: string; lang?: string; journey?: unknown; name?: string; gender?: string; city?: string }>().catch(() => null);
+  if (!b || typeof b !== 'object') return c.json({ error: 'bad_import' }, 400);
+  const lang = b.lang ? normalizeLang(b.lang) : u.lang;
+  const patch: Parameters<typeof updateUser>[1] = { lang };
+  if (b.birthDate) {
+    try {
+      const d = parseBirthDate(b.birthDate);
+      patch.birth_date = `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+      patch.consent_at = u.consent_at ?? new Date().toISOString(); // согласие — кнопкой «Перенести» на экране переноса
+    } catch {
+      return c.json({ error: 'bad_date' }, 400);
+    }
+  }
+  const name = clean(b.name, 60);
+  if (name) patch.name = name;
+  if (b.gender === 'm' || b.gender === 'f') patch.gender = b.gender;
+  const city = clean(b.city, 80);
+  if (city) patch.city = city;
+  await updateUser(u.id, patch);
+  await saveJourney(u.id, sanitizeJourney(b.journey, lang));
+  await track(u.id, 'demo_import');
+  return c.json(state((await getUser(u.id))!));
 });
 
 /* ---------- Ики ---------- */

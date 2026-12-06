@@ -7,16 +7,17 @@ import type { Call, CallError, CallState } from '../call';
 
 /*
  * Экран голосового разговора с Ики — как звонок: большой знак в центре «дышит» в такт голосу,
- * под ним — что Ики услышал и что отвечает. Две кнопки: микрофон и «завершить».
- * Касание знака — перебить Ики (в демо — начать говорить).
+ * под ним — что Ики услышал и что отвечает. Внизу — микрофон, голос Ики и «завершить», сверху — «Текстом»:
+ * вернуться к переписке. Касание знака — перебить Ики (в демо — начать говорить).
  */
-export function CallView({ call, onEnd }: { call: Call; onEnd: () => void }) {
+export function CallView({ call, onEnd, onText }: { call: Call; onEnd: () => void; onText: () => void }) {
   const { t, notify } = useApp();
   const c = t.call;
   const [st, setSt] = useState<CallState>(call.state);
   const [you, setYou] = useState('');
   const [reply, setReply] = useState('');
   const [muted, setMuted] = useState(false);
+  const [speaker, setSpeaker] = useState(true);
   const [err, setErr] = useState('');
   const orb = useRef<HTMLButtonElement>(null);
 
@@ -41,6 +42,7 @@ export function CallView({ call, onEnd }: { call: Call; onEnd: () => void }) {
 
   return (
     <div className={`call call-${st}`}>
+      <button className="pill call-text" onClick={() => { haptic(); onText(); }}><Icon name="keyboard" size={14} />{c.toText}</button>
       <div className="call-top rise">
         <b>{t.coach.name}</b>
         <span className="muted" aria-live="polite">{status}</span>
@@ -61,6 +63,10 @@ export function CallView({ call, onEnd }: { call: Call; onEnd: () => void }) {
             <Icon name={muted ? 'micoff' : 'mic'} size={24} />
           </button>
         )}
+        <button className={speaker ? 'call-btn' : 'call-btn off'} aria-label={speaker ? c.speakerOff : c.speakerOn}
+          onClick={() => { haptic(); const v = !speaker; setSpeaker(v); call.speakerOn(v); }}>
+          <Icon name={speaker ? 'volume' : 'mute'} size={24} />
+        </button>
         <button className="call-btn end" aria-label={c.end} onClick={() => { haptic(); onEnd(); }}>
           <Icon name="close" size={26} />
         </button>

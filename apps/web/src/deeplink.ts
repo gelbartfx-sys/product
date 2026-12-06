@@ -10,3 +10,14 @@ export function takeLink(prefix: string): string | null {
   link = null;
   return v;
 }
+
+/** Код переноса из демо (#import=…): забираем один раз и убираем из адреса. */
+export function takeImport(): string | null {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const code = h.get('import');
+  if (!code) return null;
+  h.delete('import');
+  const rest = h.toString();
+  history.replaceState(null, '', location.pathname + location.search + (rest ? '#' + rest : ''));
+  return code;
+}

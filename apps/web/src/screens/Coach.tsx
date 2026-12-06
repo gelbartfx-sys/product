@@ -186,7 +186,7 @@ function Chat({ prefill }: { prefill?: string }) {
   const mood = busy && !msgs[msgs.length - 1]?.text ? 'think' : speaking ? 'talk' : 'idle';
   const last = msgs[msgs.length - 1];
 
-  if (call) return <CallView call={call} onEnd={endCall} />;
+  if (call) return <CallView call={call} onEnd={endCall} onText={endCall} />;
   if (memory) {
     return <Memory memo={info?.memo ?? null} onBack={() => setMemory(false)} onForget={async () => {
       await api.coachClear().catch(() => undefined);
@@ -209,7 +209,6 @@ function Chat({ prefill }: { prefill?: string }) {
             <Icon name={voice ? 'volume' : 'mute'} size={18} />
           </button>
         )}
-        {canCall && <button className="icon-btn on" aria-label={t.call.start} onClick={startCall}><Icon name="phone" size={18} /></button>}
         <button className="icon-btn" aria-label={c.memory} onClick={() => { haptic(); setMemory(true); }}><Icon name="book" size={18} /></button>
       </header>
 
@@ -223,12 +222,6 @@ function Chat({ prefill }: { prefill?: string }) {
         ))}
       </div>
 
-      {canCall && !busy && msgs.length === 0 && (
-        <button className="call-cta tile-in" style={st(2)} onClick={startCall}>
-          <span className="round-btn" aria-hidden><Icon name="phone" size={20} /></span>
-          <span className="ce-body"><b>{t.call.start}</b><span>{t.call.startSub}</span></span>
-        </button>
-      )}
       {!busy && (msgs.length === 0 || last?.role === 'assistant') && (
         <div className="chips">
           {COACH_SUGGESTIONS[lang].map((s, n) => (
@@ -247,14 +240,18 @@ function Chat({ prefill }: { prefill?: string }) {
           <textarea value={text} rows={1} maxLength={1000} placeholder={listening ? c.listen : c.placeholder}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
-          {mic && !text.trim() || listening ? (
-            <button className={listening ? 'round-btn rec' : 'round-btn'} aria-label={listening ? c.micStop : c.mic} onClick={onMic}>
-              <Icon name={listening ? 'send' : 'mic'} size={20} />
-            </button>
+          {/* как в Claude: пусто — диктовка в поле и голосовой режим; есть текст — отправить */}
+          {listening ? (
+            <button className="round-btn rec" aria-label={c.micStop} onClick={onMic}><Icon name="send" size={20} /></button>
+          ) : text.trim() ? (
+            <button className="round-btn send" aria-label={c.send} disabled={busy} onClick={() => send(text)}><Icon name="send" size={19} /></button>
           ) : (
-            <button className="round-btn send" aria-label={c.send} disabled={busy || !text.trim()} onClick={() => send(text)}>
-              <Icon name="send" size={19} />
-            </button>
+            <>
+              {mic && <button className="icon-round" aria-label={c.mic} onClick={onMic}><Icon name="mic" size={20} /></button>}
+              {canCall
+                ? <button className="round-btn" aria-label={t.call.voiceMode} onClick={startCall}><Icon name="wave" size={20} /></button>
+                : <button className="round-btn send" aria-label={c.send} disabled><Icon name="send" size={19} /></button>}
+            </>
           )}
         </div>
       </div>

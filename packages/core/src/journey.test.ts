@@ -173,3 +173,22 @@ test('Ики: досье без чисел расчёта, служебная п
   assert.deepEqual(toMessages([{ role: 'assistant', text: 'Привет' }, { role: 'user', text: 'а' }], 'б').map((m) => m.role), ['user']);
   assert.match(coachGreeting(view(d, c), 'ru', 'Аня'), /Аня.+цели/);
 });
+
+test('перенос из демо: ответы и путь проверяются, оплата не переносится, мусор отбрасывается', async () => {
+  const { sanitizeJourney, encodeTransfer, decodeTransfer } = await import('./index.js');
+  const c = ctx({ paid: true });
+  const d = run(run(run(untilResult(c), { type: 'resultSeen' }, c), { type: 'goal', level: 'medium' }, c), { type: 'start' }, c);
+  const evil = { ...d, plan: { ...d.plan, pass: true }, answers: { ...d.answers, 3: { selected: [999] }, 99: { selected: [0] } }, checks: [...d.checks, { date: 'x', id: 'w9s' }], hack: 1 };
+  const back = decodeTransfer(encodeTransfer({ journey: evil, name: 'Аня — тест' })) as { journey: unknown; name: string };
+  assert.equal(back.name, 'Аня — тест');
+  const s = sanitizeJourney(back.journey, 'ru');
+  assert.equal(s.plan?.pass, false);
+  assert.equal(s.answers[3], undefined);
+  assert.equal(s.answers[99], undefined);
+  assert.equal(Object.keys(s.answers).length, 8);
+  assert.deepEqual(s.profile, d.profile);
+  assert.equal(s.resultSeen, true);
+  assert.equal(s.goal?.level, 'medium');
+  assert.ok(!('hack' in s));
+  assert.deepEqual(sanitizeJourney('мусор', 'ru'), sanitizeJourney(null, 'ru'));
+});

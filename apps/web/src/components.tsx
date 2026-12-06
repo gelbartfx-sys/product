@@ -87,6 +87,8 @@ const ICONS: Record<string, string> = {
   chat: 'M4 5h16v11H10l-6 4z',
   stop: 'M7 7h10v10H7z',
   phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z',
+  wave: 'M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4',
+  keyboard: 'M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M18 11h.01M7 14h10',
   micoff: 'M15 9.5V6a3 3 0 0 0-5.6-1.5M9 9v3a3 3 0 0 0 4.8 2.4M5.5 11a6.5 6.5 0 0 0 10.4 5.2M18.5 11a6.5 6.5 0 0 1-.7 2.9M12 17.5V21M4 4l16 16',
 };
 
