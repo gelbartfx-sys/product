@@ -3,7 +3,7 @@
  * Мост собран в бандл из @twa-dev/sdk (копия официального скрипта), а не грузится с telegram.org:
  * так первый экран не ждёт чужой адрес (в Небулах это было 95 % загрузки).
  */
-import '@twa-dev/sdk';
+import WebApp from '@twa-dev/sdk';
 
 /** Демо-сборка для ссылки: без сервера и без Telegram. */
 export const DEMO = import.meta.env.MODE === 'demo';
@@ -30,7 +30,10 @@ declare global {
   }
 }
 
-export const tg: TgWebApp | undefined = window.Telegram?.WebApp?.initData ? window.Telegram.WebApp : undefined;
+// важно взять сам объект из пакета: у @twa-dev/sdk пометка sideEffects, и пустой `import '@twa-dev/sdk'`
+// сборщик выбрасывает — тогда в Telegram нет моста, initData пустой и приложение просит войти
+const bridge = (WebApp as unknown as TgWebApp | undefined) ?? window.Telegram?.WebApp;
+export const tg: TgWebApp | undefined = bridge?.initData ? bridge : undefined;
 
 export function initTelegram() {
   if (!tg) return;
