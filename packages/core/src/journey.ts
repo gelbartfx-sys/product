@@ -34,6 +34,9 @@ export interface Plan {
   criterion: string;
   startDate: string; // YYYY-MM-DD
   loads: number[];   // поправка нагрузки по неделям (-2..2), меняется по недельным отметкам
+  situation?: number; // ситуация и ступень на старте — план не меняется, если профиль поправили посреди цикла
+  tier?: number;
+  pass?: boolean;     // цель оплачена разово: доступ к этому циклу до итога, без подписки
 }
 
 export interface Cycle {
@@ -61,12 +64,13 @@ export interface JourneyData {
 
 export const emptyJourney = (): JourneyData => ({ answers: {}, checks: [], weeks: [], history: [] });
 
-export type Stage = 'profile' | 'tests' | 'result' | 'direction' | 'goal' | 'plan' | 'track' | 'review';
+export type Stage = 'profile' | 'tests' | 'result' | 'direction' | 'goal' | 'plan' | 'track' | 'review' | 'renew';
 
 export interface Ctx {
   birthDate: string | null;
   lang: Lang;
-  paid: boolean;
+  paid: boolean;      // подписка активна
+  passes?: number;    // купленные разовые цели, ещё не начатые
   today: string; // YYYY-MM-DD по времени человека
 }
 
@@ -84,11 +88,20 @@ export function testsDone(d: JourneyData) {
   return TEST_BLOCKS.every((b) => b.questions.every((q) => d.answers[q]));
 }
 
+/**
+ * Доступ к сопровождению: подписка, или купленная разовая цель, которую ещё не начали,
+ * или идущий цикл, оплаченный разово (до итога).
+ */
+export function hasAccess(d: JourneyData, c: Ctx) {
+  return c.paid || (c.passes ?? 0) > 0 || !!d.plan?.pass;
+}
+
 export function stage(d: JourneyData, c: Ctx): Stage {
   if (!c.birthDate || !d.profile) return 'profile';
   if (!testsDone(d)) return 'tests';
   if (!d.resultSeen) return 'result';
-  if (!c.paid) return 'direction';
+  // доступ кончился посреди пути — не выкидываем на оплату: показываем прогресс и предлагаем продлить
+  if (!hasAccess(d, c)) return d.plan ? 'renew' : 'direction';
   if (!d.plan) return d.goal ? 'plan' : 'goal';
   if (dayIndex(d.plan.startDate, c.today) >= CYCLE_DAYS) return 'review';
   return 'track';
@@ -99,7 +112,7 @@ function stepOf(s: Stage): { i: number; n: number } | null {
   switch (s) {
     case 'profile': return { i: 1, n: 3 };
     case 'tests': return { i: 2, n: 3 };
-    case 'result': case 'direction': return { i: 3, n: 3 };
+    case 'result': return { i: 3, n: 3 };
     case 'goal': return { i: 1, n: 2 };
     case 'plan': return { i: 2, n: 2 };
     default: return null;
@@ -139,20 +152,27 @@ function insight(d: JourneyData, id: TestBlockId, lang: Lang): string | undefine
   return INSIGHT[lang][id](picks(d, q1, lang, 1)[0] ?? '', picks(d, q2, lang, 1)[0] ?? '');
 }
 
-/** Строка «ты и сам это отметил» под сильной стороной — связывает расчёт с ответами. */
+/** Строка под сильной стороной — связывает её с ответами человека. Не повторяет то, что уже было в инсайтах. */
 function echo(d: JourneyData, i: number, lang: Lang) {
-  const q = [0, 5, 2][i];
-  const p = picks(d, q, lang, 1)[0];
+  const [q, k] = ([[0, 1], [4, 0], [2, 1]] as const)[i];
+  const all = picks(d, q, lang, 2);
+  const p = all[k] ?? all[0];
   if (!p) return undefined;
-  return lang === 'ru' ? `Ты и сам это отметил: «${p}»` : `You noted it yourself: "${p}"`;
+  return lang === 'ru' ? `Это видно и по твоим ответам: «${p}»` : `Your answers show it too: "${p}"`;
 }
 
 /* ---------- цели и план ---------- */
 
+/** Ступень следующей цели: после достигнутой (или частично) цели — следующая ступень, после недостигнутой — та же. */
+export function tierOf(d: JourneyData) {
+  return Math.min(GOALS.ru.length - 1, d.history.filter((h) => h.achieved !== 'no').length);
+}
+
 export function goalOptions(d: JourneyData, lang: Lang) {
   const s = d.profile?.situation ?? 0;
+  const set = GOALS[lang][tierOf(d)];
   return LEVELS.map((level, i) => {
-    const [text, criterion] = GOALS[lang][s][i];
+    const [text, criterion] = (set[s] ?? set[0])[i];
     return { level, text, criterion };
   });
 }
@@ -181,10 +201,14 @@ export interface PlanWeek {
 
 function planWeeks(d: JourneyData, plan: Plan, lang: Lang): PlanWeek[] {
   const p = d.profile!;
-  const tpl = WEEKS[lang][p.situation] ?? WEEKS[lang][0];
+  const set = WEEKS[lang][plan.tier ?? 0] ?? WEEKS[lang][0];
+  const tpl = set[plan.situation ?? p.situation] ?? set[0];
   const done = new Set(d.checks.map((c) => c.id));
+  // последняя задача цикла — проверить критерий именно этой цели: план завершает цель, а не просто четыре недели
+  const finish = lang === 'ru' ? `Проверить критерий: ${lower(plan.criterion)}` : `Check the criterion: ${lower(plan.criterion)}`;
   return tpl.map(([focus, session, t1, t2], i) => {
     const n = i + 1;
+    if (n === 4) t2 = finish;
     const sessions = sessionsFor(p, plan, n);
     const sessionsDone = Math.min(sessions, d.checks.filter((c) => c.id === `w${n}s`).length);
     return {
@@ -224,10 +248,11 @@ function todayItems(d: JourneyData, plan: Plan, weeks: PlanWeek[], today: string
 export function view(d: JourneyData, c: Ctx) {
   const s = stage(d, c);
   const lang = c.lang;
+  const paid = hasAccess(d, c);
   const base = {
     stage: s,
     step: stepOf(s),
-    paid: c.paid,
+    paid: hasAccess(d, c),
     profile: d.profile ?? null,
     answers: d.answers,
     tests: TEST_BLOCKS.map((b) => ({
@@ -245,22 +270,30 @@ export function view(d: JourneyData, c: Ctx) {
   const e = energies(c.birthDate);
   const strengths = e.strengths.map((n, i) => {
     const t = strengthText(n, lang);
-    return { title: t.title, text: t.text, echo: echo(d, i, lang), apply: c.paid ? t.apply : undefined };
+    return { title: t.title, text: t.text, echo: echo(d, i, lang), apply: paid ? t.apply : undefined };
   });
   const g = growthText(e.growth, lang);
   const result = {
     strengths,
-    growth: { title: g.title, text: c.paid ? g.text : undefined, tip: c.paid ? g.tip : undefined },
+    growth: { title: g.title, text: paid ? g.text : undefined, tip: paid ? g.tip : undefined },
   };
   const direction = DIRECTION[lang][d.profile.situation](lower(strengths[0].title));
   const withResult = { ...base, result, direction, hasPlan: !!d.plan };
-  if (!c.paid) return withResult;
+  if (!paid) {
+    // доступ кончился посреди цикла: отдаём только итог по цели, без плана — для экрана продления
+    if (!d.plan) return withResult;
+    const weeks = planWeeks(d, d.plan, lang);
+    return {
+      ...withResult,
+      frozen: { goal: d.plan.goal, criterion: d.plan.criterion, progress: progressOf(weeks).pct, day: Math.min(CYCLE_DAYS, dayIndex(d.plan.startDate, c.today) + 1) },
+    };
+  }
 
   const goals = goalOptions(d, lang);
   if (!d.plan) {
     // план показываем заранее: человек видит, во что превратится выбранная цель
     const preview = d.goal
-      ? planWeeks(d, { level: d.goal.level, goal: d.goal.text, criterion: d.goal.criterion, startDate: c.today, loads: [0, 0, 0, 0] }, lang)
+      ? planWeeks(d, { level: d.goal.level, goal: d.goal.text, criterion: d.goal.criterion, startDate: c.today, loads: [0, 0, 0, 0], situation: d.profile.situation, tier: tierOf(d) }, lang)
       : undefined;
     return { ...withResult, goals, goal: d.goal ?? null, preview };
   }
@@ -328,7 +361,7 @@ const int = (x: unknown, lo: number, hi: number) => Number.isInteger(x) && (x as
 /** Применяет действие. Возвращает новые данные или код ошибки. Данные не мутирует. */
 export function apply(prev: JourneyData, a: JourneyAction, c: Ctx): { data: JourneyData } | { error: string } {
   const d: JourneyData = structuredClone(prev);
-  if (PAID.includes(a.type) && !c.paid) return { error: 'locked' };
+  if (PAID.includes(a.type) && !hasAccess(d, c)) return { error: 'locked' };
   const s = stage(d, c);
   switch (a.type) {
     case 'profile': {
@@ -362,7 +395,11 @@ export function apply(prev: JourneyData, a: JourneyAction, c: Ctx): { data: Jour
     }
     case 'start':
       if (s !== 'plan' || !d.goal) return { error: 'wrong_stage' };
-      d.plan = { level: d.goal.level, goal: d.goal.text, criterion: d.goal.criterion, startDate: c.today, loads: [0, 0, 0, 0] };
+      d.plan = {
+        level: d.goal.level, goal: d.goal.text, criterion: d.goal.criterion, startDate: c.today, loads: [0, 0, 0, 0],
+        situation: d.profile!.situation, tier: tierOf(d),
+        pass: !c.paid, // без подписки цикл идёт по разовой покупке — сервер списывает её
+      };
       d.checks = [];
       d.weeks = [];
       return { data: d };

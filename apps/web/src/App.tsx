@@ -2,16 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { flushSync } from 'react-dom';
 import type { JourneyAction, Stage } from '@karta/core';
 import { api, type State } from './api';
-import { Ctx, scrollTop, type AppCtx } from './ctx';
+import { Ctx, scrollTop, type AppCtx, type MenuSection } from './ctx';
 import { DICT } from './i18n';
 import { DEMO, firstName, haptic, openInvoice } from './tg';
 import { demoCreator, demoReset, demoSetCreator, demoShiftDays } from './demo';
-import { Spinner } from './components';
+import { Icon, Spinner } from './components';
 import { Buddy } from './buddy';
-import { DirectionStep, GoalStep, Offer, PlanStep, ProfileStep, ResultStep, ReviewStep, TestsStep, TrackStep } from './screens/Path';
+import { DirectionStep, GoalStep, Offer, PlanStep, ProfileStep, RenewStep, ResultStep, ReviewStep, TestsStep, TrackStep } from './screens/Path';
+import { Menu } from './screens/Menu';
 
 /** Порядок шагов пути: по нему выбирается направление перехода. */
-const ORDER: Stage[] = ['profile', 'tests', 'result', 'direction', 'goal', 'plan', 'track', 'review'];
+const ORDER: Stage[] = ['profile', 'tests', 'result', 'direction', 'goal', 'plan', 'track', 'review', 'renew'];
 
 const SCREENS: Record<Stage, () => ReactNode> = {
   profile: () => <ProfileStep />,
@@ -22,6 +23,7 @@ const SCREENS: Record<Stage, () => ReactNode> = {
   plan: () => <PlanStep />,
   track: () => <TrackStep />,
   review: () => <ReviewStep />,
+  renew: () => <RenewStep />,
 };
 
 type VT = { startViewTransition?: (cb: () => void) => unknown };
@@ -45,6 +47,7 @@ export function App() {
   const [offer, setOffer] = useState(true);
   const [held, setHeld] = useState<Stage | null>(null);
   const [toast, setToast] = useState('');
+  const [menu, setMenu] = useState<MenuSection | null>(null);
   const shown = useRef<Stage | null>(null);
 
   /** Новое состояние с сервера. Если шаг сменился — переход по направлению пути. */
@@ -95,9 +98,9 @@ export function App() {
     }
   }, [setState, refresh, t]);
 
-  const buy = useCallback(async () => {
+  const buy = useCallback(async (product: 'goal' | 'map') => {
     try {
-      const { link } = await api.invoice();
+      const { link } = await api.invoice(product);
       if (link === 'demo') { await refresh(); haptic('success'); return true; }
       const status = await openInvoice(link);
       if (status !== 'paid') return false;
@@ -105,7 +108,7 @@ export function App() {
       // доступ открывает бот после successful_payment — ждём, пока сервер его увидит
       for (let i = 0; i < 10; i++) {
         const s = await refresh();
-        if (s.user.paid) return true;
+        if (s.journey.paid) return true;
         await wait(1500);
       }
       return true;
@@ -114,7 +117,12 @@ export function App() {
     }
   }, [refresh]);
 
-  const ctx = useMemo<AppCtx | null>(() => state && ({ state, t, setState, act, buy, hold }), [state, t, setState, act, buy, hold]);
+  const openMenu = useCallback((section: MenuSection = 'root') => {
+    transition(1, () => { setMenu(section); scrollTop(); });
+  }, []);
+  const closeMenu = useCallback(() => transition(-1, () => { setMenu(null); scrollTop(); }), []);
+
+  const ctx = useMemo<AppCtx | null>(() => state && ({ state, t, setState, act, buy, hold, openMenu }), [state, t, setState, act, buy, hold, openMenu]);
 
   const showOffer = !!state && state.journey.stage === 'profile' && !state.user.birthDate && offer;
   useEffect(() => { if (showOffer) void api.event('offer_view'); }, [showOffer]);
@@ -155,10 +163,12 @@ export function App() {
   return (
     <Ctx.Provider value={ctx}>
       {shell(
-        <main key={showOffer ? 'offer' : stage} className="view">
-          {showOffer
-            ? <Offer onStart={() => transition(1, () => setOffer(false))} />
-            : SCREENS[stage]()}
+        <main key={menu ? `menu-${menu}` : showOffer ? 'offer' : stage} className="view">
+          {menu
+            ? <Menu section={menu} onNav={(m) => transition(m === 'root' ? -1 : 1, () => { setMenu(m); scrollTop(); })} onClose={closeMenu} />
+            : showOffer
+              ? <Offer onStart={() => transition(1, () => setOffer(false))} />
+              : SCREENS[stage]()}
         </main>,
         <header className="topbar-wrap">
           <div className="topbar">
@@ -169,6 +179,12 @@ export function App() {
             <div className="row gap">
               <button className="pill lang" onClick={switchLang}>{ru ? 'EN' : 'RU'}</button>
               {name && <span className="avatar" title={name}>{name[0]}</span>}
+              {!showOffer && ctx.state.user.birthDate && (
+                <button className={menu ? 'icon-btn on' : 'icon-btn'} aria-label={t.menu.open}
+                  onClick={() => { haptic(); if (menu) closeMenu(); else openMenu('root'); }}>
+                  <Icon name={menu ? 'close' : 'menu'} size={18} />
+                </button>
+              )}
             </div>
           </div>
           {DEMO && (
@@ -176,7 +192,7 @@ export function App() {
               <button className={demoCreator() ? 'pill demo on' : 'pill demo'} onClick={() => demo(() => demoSetCreator(!demoCreator()))}>
                 {demoCreator() ? (ru ? '✦ Создатель' : '✦ Creator') : (ru ? 'Клиент' : 'Client')}
               </button>
-              <button className="pill" onClick={() => { setOffer(true); void demo(demoReset, -1); }}>{ru ? 'Сброс' : 'Reset'}</button>
+              <button className="pill" onClick={() => { setOffer(true); setMenu(null); void demo(demoReset, -1); }}>{ru ? 'Сброс' : 'Reset'}</button>
               {(stage === 'track' || stage === 'review') && (
                 <button className="pill" onClick={() => demo(() => demoShiftDays(7))}>{t.demoShift}</button>
               )}

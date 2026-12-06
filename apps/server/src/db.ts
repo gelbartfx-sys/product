@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS events (
 
 // миграции для уже созданных баз
 const cols = new Set((db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name));
-if (!cols.has('journey_json')) db.exec('ALTER TABLE users ADD COLUMN journey_json TEXT'); // весь путь человека: профиль, ответы, цель, план, отметки
+if (!cols.has('journey_json')) db.exec('ALTER TABLE users ADD COLUMN journey_json TEXT');
+if (!cols.has('goal_passes')) db.exec('ALTER TABLE users ADD COLUMN goal_passes INTEGER NOT NULL DEFAULT 0'); // купленные разовые цели, ещё не начатые // весь путь человека: профиль, ответы, цель, план, отметки
 
 export interface UserRow {
   id: number;
@@ -67,6 +68,7 @@ export interface UserRow {
   remind_hour: number;
   last_remind: string | null;
   journey_json: string | null;
+  goal_passes: number;
 }
 
 export function getUser(id: number): UserRow | undefined {
@@ -79,7 +81,7 @@ export function ensureUser(id: number, lang: Lang, source?: string | null): User
   return getUser(id)!;
 }
 
-const UPDATABLE = ['lang', 'birth_date', 'consent_at', 'form_json', 'form_done', 'ikigai_paid', 'sub_until', 'tz_offset', 'remind_hour', 'last_remind', 'journey_json'] as const;
+const UPDATABLE = ['lang', 'birth_date', 'consent_at', 'form_json', 'form_done', 'ikigai_paid', 'sub_until', 'tz_offset', 'remind_hour', 'last_remind', 'journey_json', 'goal_passes'] as const;
 type Updatable = (typeof UPDATABLE)[number];
 
 export function updateUser(id: number, patch: Partial<Pick<UserRow, Updatable>>) {

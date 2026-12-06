@@ -9,13 +9,15 @@ import type { State } from './api';
 interface Db {
   lang: Lang;
   birthDate: string | null;
-  paid: boolean;
+  paid: boolean;     // подписка
+  passes: number;    // оплаченные разовые цели
+  remindHour: number;
   creator: boolean;
   journey: JourneyData;
 }
 
 const KEY = 'karta-demo-v2';
-const fresh = (): Db => ({ lang: 'ru', birthDate: null, paid: false, creator: true, journey: emptyJourney() });
+const fresh = (): Db => ({ lang: 'ru', birthDate: null, paid: false, passes: 0, remindHour: 9, creator: true, journey: emptyJourney() });
 
 function load(): Db {
   try {
@@ -40,16 +42,19 @@ const today = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
 const paid = () => D().paid || D().creator;
-const ctx = () => ({ birthDate: D().birthDate, lang: D().lang, paid: paid(), today: today() });
+const ctx = () => ({ birthDate: D().birthDate, lang: D().lang, paid: paid(), passes: D().passes, today: today() });
 const wait = <T>(v: T, ms = 60) => new Promise<T>((r) => setTimeout(() => r(v), ms));
 
 function state(): State {
   return {
-    user: { lang: D().lang, birthDate: D().birthDate, consent: !!D().birthDate, paid: paid(), subUntil: null, remindHour: 9 },
+    user: { lang: D().lang, birthDate: D().birthDate, consent: !!D().birthDate, paid: paid(), subUntil: paid() ? subUntil() : null, passes: D().passes, remindHour: D().remindHour },
     price: 290,
+    priceGoal: 390,
     journey: view(D().journey, ctx()),
   };
 }
+
+const subUntil = () => new Date(Date.now() + 30 * 86400000).toISOString();
 
 export const demoCreator = () => D().creator;
 export function demoSetCreator(on: boolean) { D().creator = on; save(); }
@@ -71,8 +76,9 @@ class DemoError extends Error {
 
 export const demoApi = {
   state: () => wait(state()),
-  profile: async (p: { birthDate?: string; consent?: boolean; lang?: Lang }) => {
+  profile: async (p: { birthDate?: string; consent?: boolean; lang?: Lang; remindHour?: number }) => {
     if (p.lang) D().lang = p.lang;
+    if (p.remindHour !== undefined) D().remindHour = p.remindHour;
     if (p.birthDate) {
       try {
         const d = parseBirthDate(p.birthDate);
@@ -88,10 +94,20 @@ export const demoApi = {
     const r = apply(D().journey, action, ctx());
     if ('error' in r) throw new DemoError(r.error === 'locked' ? 402 : 400, { error: r.error });
     D().journey = r.data;
+    // как на сервере: старт цикла без подписки списывает разовую цель
+    if (action.type === 'start' && r.data.plan?.pass) D().passes = Math.max(0, D().passes - 1);
     save();
     return wait(state(), 40);
   },
   // в демо оплата проходит сразу: ссылка-маркер вместо счёта Telegram
-  invoice: () => { D().paid = true; save(); return wait({ link: 'demo' }, 250); },
+  invoice: (product: 'goal' | 'map') => {
+    const plan = D().journey.plan;
+    if (product === 'map') D().paid = true;
+    // как на сервере: на паузе посреди цикла разовая оплата продолжает его
+    else if (plan && !plan.pass && !paid()) plan.pass = true;
+    else D().passes += 1;
+    save();
+    return wait({ link: 'demo' }, 250);
+  },
   event: () => Promise.resolve(undefined),
 };

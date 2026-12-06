@@ -1,8 +1,8 @@
 [
  {
-  "title": "Natural abilities",
-  "prompt": "What comes relatively easy to you, while other people have to put in serious effort to do it?",
-  "hint": "You can pick several. Go by what actually works for you in life, not by who you would like to be.",
+  "title": "What comes easily",
+  "prompt": "What do you do effortlessly that others find hard?",
+  "hint": "Pick what already works in your life, not who you would like to be.",
   "options": [
    "Seeing cause and effect",
    "Understanding people and their motives",
@@ -21,9 +21,9 @@
   ]
  },
  {
-  "title": "Genuine interest",
-  "prompt": "What would you keep doing even if it brought no money, recognition or approval, and your financial needs were already covered?",
-  "hint": "Try to pick no more than five: the activities you are naturally drawn to without any outside reward.",
+  "title": "What draws you",
+  "prompt": "What would you keep doing even with no pay and no praise?",
+  "hint": "Up to five — what pulls you by itself.",
   "options": [
    "Studying how the world works and discovering new things",
    "Making things with my hands",
@@ -46,9 +46,9 @@
   ]
  },
  {
-  "title": "Sources of energy",
-  "prompt": "Not everything you like actually fills you up; some favorite activities drain you too. After which situations do you feel a surge of strength, clear thinking, a wish to act and interest in life?",
-  "hint": "No limit on answers, but mark your three most powerful sources of energy separately.",
+  "title": "What gives you strength",
+  "prompt": "After what do you feel a surge of strength?",
+  "hint": "Mark ⭐ the three strongest.",
   "options": [
    "When I manage to figure out something complex",
    "When a new big idea appears",
@@ -72,9 +72,9 @@
   ]
  },
  {
-  "title": "Meaning and core values",
-  "prompt": "Imagine you are 80. Money is settled and you have nothing to prove to anyone. What must have happened in your life for you to say: \"I did not live it in vain\"?",
-  "hint": "Pick as many as you like, but mark three without which even an outwardly successful life would lose its meaning for you.",
+  "title": "What you live for",
+  "prompt": "You are 80. What must have happened for you to say your life mattered?",
+  "hint": "Mark ⭐ three things without which success would lose its meaning.",
   "options": [
    "I created something meaningful that will outlive me",
    "I built a strong and happy family",
@@ -97,9 +97,9 @@
   ]
  },
  {
-  "title": "Your natural contribution",
-  "prompt": "This question shows what kind of help you enjoy giving, not just what help you are able to give. Which changes in other people's lives, brought about by you, give you the most satisfaction?",
-  "hint": "This time pick no more than five. We are narrowing the circle step by step, otherwise you get a map of a versatile person instead of your own path.",
+  "title": "The value you bring",
+  "prompt": "What changes in people after they meet you?",
+  "hint": "Up to five — what you enjoy giving.",
   "options": [
    "People start to understand what they did not understand before",
    "People become more financially successful",
@@ -122,34 +122,34 @@
   ]
  },
  {
-  "title": "Material realization",
-  "prompt": "Now the practical side: let's check what already works in your life. What have people already paid you for, come to you for help with, recommended you for, or recognized you as competent in?",
-  "hint": "No limit here, but choose only what has already been confirmed in real life, not what you would like to earn from in the future.",
+  "title": "What people come to you for",
+  "prompt": "What do people already ask you to help with, for free or for money?",
+  "hint": "Only what has really happened, not what you wish for.",
   "options": [
-   "Knowledge and expert opinion",
-   "Teaching and passing on experience",
-   "Organizing people and processes",
-   "Solving complex problems",
-   "Building products from scratch",
-   "Negotiating and building partnerships",
-   "Original ideas and unconventional solutions",
-   "Improving existing projects",
-   "Understanding people and their needs",
-   "Inspiring and motivating",
-   "Creating beauty, aesthetics and comfort",
-   "Technical or practical skills",
-   "Leadership and strategic planning",
-   "Finding resources and opportunities",
-   "Turning ideas into concrete results",
-   "Improving people's physical or emotional state",
-   "Building a community or bringing people together",
-   "Selling and promoting"
+   "Career and work advice",
+   "Figuring out tech or software",
+   "Organizing an event, a trip or a party",
+   "Listening and supporting in a hard moment",
+   "Teaching something, explaining",
+   "Making things beautiful: design, photos, interiors",
+   "Advice on what to choose or buy",
+   "Help with numbers, money, paperwork",
+   "Writing or editing a text",
+   "Reconciling, negotiating, settling a conflict",
+   "Help with sport and routine",
+   "Fixing, building, making by hand",
+   "Finding the right person or resource",
+   "Coming up with an idea or a name",
+   "Selling, promoting, pitching a project",
+   "Sorting out tasks and plans",
+   "Cooking, hosting guests",
+   "Help with kids or studies"
   ]
  },
  {
-  "title": "Your best environment",
-  "prompt": "Even the right activity can wear you out in the wrong conditions. In what conditions would you like to use your abilities over the next ten years?",
-  "hint": "Choose the conditions you would not give up even for a high income.",
+  "title": "Where you work best",
+  "prompt": "In what conditions do you do your work best?",
+  "hint": "Pick what you would not give up even for big money.",
   "options": [
    "Full independence in decisions",
    "My own business or project",
@@ -174,9 +174,9 @@
   ]
  },
  {
-  "title": "Energy leaks and shadow sides",
-  "prompt": "Now the other side of potential: what can block you even in the right work. Which situations regularly drain your energy, irritate you, make you apathetic or want to quit everything?",
-  "hint": "Choose what really repeats in your life, not what just seems unpleasant. This is where the main obstacles usually show up.",
+  "title": "What drains you",
+  "prompt": "Which situations regularly knock you off track?",
+  "hint": "Only what really repeats. This is where the main brakes hide.",
   "options": [
    "Having to obey other people's decisions",
    "Slowness of the people around me",
@@ -203,25 +203,25 @@
   ]
  },
  {
-  "title": "True inner motivation",
-  "prompt": "The last question separates self-realization from ambition, the need for recognition and the search for safety. Imagine you already have financial independence, a wonderful family, public recognition, freedom to move and a team able to make any idea real. What would you devote the next ten years of your life to?",
-  "hint": "Choose three directions at most. Not the most promising, profitable or prestigious ones, but the ones you would truly want to wake up for.",
+  "title": "Who you want to become",
+  "prompt": "In what role do you want to be known in three years?",
+  "hint": "Up to three roles — the ones worth waking up for.",
   "options": [
-   "Exploring the world and human nature",
-   "Creating fundamentally new products",
-   "Developing my own system of education",
-   "Creating a space where people can grow",
-   "Building an international company",
-   "Transforming how people usually live",
-   "Bringing beauty and aesthetics into the world",
-   "Uniting talented people to make big ideas happen",
-   "Developing new approaches to physical and mental wellbeing",
-   "Travel, exploration and experiments",
-   "Passing on knowledge and experience",
-   "Leaving a meaningful legacy for future generations",
-   "Developing my own intellectual and physical abilities",
-   "Family and building a special family culture",
-   "Creating innovative solutions that improve quality of life"
+   "An expert people come to for advice",
+   "The creator of my own product",
+   "A team leader",
+   "A mentor and teacher",
+   "An explorer and pioneer",
+   "An organizer who makes everything work",
+   "A community voice, an inspirer",
+   "A master of my craft",
+   "An entrepreneur",
+   "A creator: writing, music, design",
+   "Someone who helps people out of hard times",
+   "The anchor of my family",
+   "A traveler living wherever I want",
+   "An inventor of new solutions",
+   "A coach of body and fitness"
   ]
  }
 ]

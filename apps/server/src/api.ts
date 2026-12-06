@@ -3,7 +3,7 @@ import { apply, parseBirthDate, normalizeLang, view, LANGS, type Ctx, type Journ
 import { authFromHeader } from './auth.js';
 import { config } from './config.js';
 import { access, ensureUser, getJourney, getUser, saveJourney, track, updateUser, type UserRow } from './db.js';
-import { createInvoice } from './bot.js';
+import { createInvoice, type Product } from './bot.js';
 
 /**
  * API пути. Экран всегда один — тот шаг, на котором человек сейчас.
@@ -33,7 +33,7 @@ function localToday(u: UserRow, date?: string | null) {
 }
 
 function ctxOf(u: UserRow, date?: string | null): Ctx {
-  return { birthDate: u.birth_date, lang: u.lang, paid: access(u).mapActive, today: localToday(u, date) };
+  return { birthDate: u.birth_date, lang: u.lang, paid: access(u).mapActive, passes: u.goal_passes ?? 0, today: localToday(u, date) };
 }
 
 function state(u: UserRow, date?: string | null) {
@@ -44,9 +44,11 @@ function state(u: UserRow, date?: string | null) {
       consent: !!u.consent_at,
       paid: access(u).mapActive,
       subUntil: u.sub_until,
+      passes: u.goal_passes ?? 0,
       remindHour: u.remind_hour,
     },
     price: config.priceMapMonth,
+    priceGoal: config.priceGoal,
     langs: LANGS,
     journey: view(getJourney(u), ctxOf(u, date)),
   };
@@ -91,6 +93,8 @@ api.post('/journey', async (c) => {
   const r = apply(before, action, ctx);
   if ('error' in r) return c.json({ error: r.error }, r.error === 'locked' ? 402 : 400);
   saveJourney(u.id, r.data);
+  // старт цикла без подписки списывает одну разовую цель
+  if (action.type === 'start' && r.data.plan?.pass) updateUser(u.id, { goal_passes: Math.max(0, (u.goal_passes ?? 0) - 1) });
   const ev = FUNNEL[action.type];
   if (ev) track(u.id, ev, action.type === 'goal' ? { level: action.level } : undefined);
   if (action.type === 'answer' && Object.keys(r.data.answers).length === 9 && Object.keys(before.answers).length < 9) track(u.id, 'tests_done');
@@ -101,8 +105,10 @@ api.post('/journey', async (c) => {
 api.post('/invoice', async (c) => {
   const u = c.get('user');
   if (!config.botToken) return c.json({ error: 'payments_disabled' }, 503);
-  track(u.id, 'invoice', { product: 'map' });
-  return c.json({ link: await createInvoice(u.id, u.lang, 'map') });
+  const { product } = await c.req.json<{ product?: string }>().catch(() => ({ product: undefined }));
+  const p: Product = product === 'goal' ? 'goal' : 'map';
+  track(u.id, 'invoice', { product: p });
+  return c.json({ link: await createInvoice(u.id, u.lang, p) });
 });
 
 /** События с клиента для воронки: экран оплаты показан, оффер открыт и т.п. */

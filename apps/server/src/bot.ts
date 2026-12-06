@@ -1,35 +1,42 @@
 import { Bot, InlineKeyboard } from 'grammy';
 import { normalizeLang, type Lang } from '@karta/core';
 import { config } from './config.js';
-import { ensureUser, getUser, recordPayment, track, updateUser } from './db.js';
+import { access, ensureUser, getJourney, getUser, recordPayment, saveJourney, track, updateUser } from './db.js';
 
 export const bot = new Bot(config.botToken || 'disabled');
 
-export type Product = 'ikigai' | 'map';
+/** goal — разово одна цель и путь к ней; map — подписка на все следующие цели. */
+export type Product = 'goal' | 'map';
 
 const T = {
   ru: {
     hello: 'Посмотри, на что ты способен на самом деле. За 10 минут: твои сильные стороны, зона роста и направление, куда расти.',
     open: 'Собрать мою карту',
     menu: 'Мой путь',
-    paid: { ikigai: 'Оплата прошла. Открывай приложение.', map: 'Сопровождение открыто. Возвращайся в приложение: поставим цель и соберём план под твой ритм.' },
+    paid: {
+      goal: 'Цель оплачена. Возвращайся в приложение: выберем цель и соберём план под твой ритм.',
+      map: 'Подписка оформлена. Возвращайся в приложение: поставим цель и соберём план под твой ритм.',
+    },
     support: 'По вопросам оплаты напиши сюда в ответ — мы ответим в течение суток. Возврат звёзд возможен, если план ещё не был собран.',
-    title: { ikigai: 'Твоё дело: 9 вопросов и карта', map: 'Сопровождение к цели' },
+    title: { goal: 'Одна цель и путь к ней', map: 'Подписка: путь от цели к цели' },
     desc: {
-      ikigai: 'Полный разбор, 9 вопросов и личная карта из 10 разделов с тремя экспериментами на 30 дней',
-      map: 'Рекомендации по сильным сторонам, разбор зоны роста, измеримая цель, план на 4 недели под твой ритм и ежедневный трекер',
+      goal: 'Измеримая цель, план на 4 недели под твой ритм, трекер и итог «было → стало». Оплата один раз',
+      map: 'Все цели подряд: план, трекер, подстройка нагрузки и следующая цель после итога. Продлевается каждые 30 дней, отменить можно в любой момент',
     },
   },
   en: {
     hello: 'See what you are really capable of. In 10 minutes: your strengths, your growth zone and the direction to grow in.',
     open: 'Build my map',
     menu: 'My path',
-    paid: { ikigai: 'Payment received. Open the app.', map: 'Guidance unlocked. Back to the app: let\'s set your goal and build a plan around your rhythm.' },
+    paid: {
+      goal: 'Goal paid. Back to the app: let\'s choose your goal and build a plan around your rhythm.',
+      map: 'Subscription active. Back to the app: let\'s set your goal and build a plan around your rhythm.',
+    },
     support: 'For payment questions, reply here and we will answer within a day. Stars can be refunded if the plan has not been built yet.',
-    title: { ikigai: 'Your path: 9 questions and a map', map: 'Guidance to your goal' },
+    title: { goal: 'One goal and the path to it', map: 'Subscription: goal after goal' },
     desc: {
-      ikigai: 'Full reading, 9 questions and a personal 10-section map with three 30-day experiments',
-      map: 'Advice on your strengths, a growth-zone breakdown, a measurable goal, a 4-week plan around your rhythm and a daily tracker',
+      goal: 'A measurable goal, a 4-week plan around your rhythm, a tracker and a before → after review. Paid once',
+      map: 'Every goal in a row: plan, tracker, load adjustment and the next goal after each review. Renews every 30 days, cancel anytime',
     },
   },
 } satisfies Record<Lang, unknown>;
@@ -55,7 +62,7 @@ bot.command('start', async (ctx) => {
 bot.command('paysupport', (ctx) => ctx.reply(T[normalizeLang(ctx.from?.language_code)].support));
 
 export async function createInvoice(userId: number, lang: Lang, product: Product): Promise<string> {
-  const amount = product === 'ikigai' ? config.priceIkigai : config.priceMapMonth;
+  const amount = product === 'goal' ? config.priceGoal : config.priceMapMonth;
   const payload = JSON.stringify({ u: userId, p: product });
   return bot.api.createInvoiceLink(
     T[lang].title[product],
@@ -71,7 +78,7 @@ export async function createInvoice(userId: number, lang: Lang, product: Product
 bot.on('pre_checkout_query', async (ctx) => {
   try {
     const { u, p } = JSON.parse(ctx.preCheckoutQuery.invoice_payload) as { u: number; p: Product };
-    const ok = u === ctx.from.id && (p === 'ikigai' || p === 'map') && !!getUser(u);
+    const ok = u === ctx.from.id && (p === 'goal' || p === 'map') && !!getUser(u);
     await ctx.answerPreCheckoutQuery(ok, ok ? undefined : { error_message: 'Invoice is not valid' });
   } catch {
     await ctx.answerPreCheckoutQuery(false, { error_message: 'Invoice is not valid' });
@@ -82,7 +89,13 @@ bot.on('message:successful_payment', async (ctx) => {
   const sp = ctx.message.successful_payment;
   const { u, p } = JSON.parse(sp.invoice_payload) as { u: number; p: Product };
   recordPayment(sp.telegram_payment_charge_id, u, p, sp.total_amount);
-  if (p === 'ikigai') updateUser(u, { ikigai_paid: 1 });
+  if (p === 'goal') {
+    // путь на паузе посреди цикла — разовая оплата продолжает именно его; иначе — новая цель про запас
+    const row = getUser(u);
+    const d = row ? getJourney(row) : null;
+    if (row && d?.plan && !d.plan.pass && !access(row).mapActive) saveJourney(u, { ...d, plan: { ...d.plan, pass: true } });
+    else updateUser(u, { goal_passes: (row?.goal_passes ?? 0) + 1 });
+  }
   if (p === 'map') {
     const until = sp.subscription_expiration_date
       ? new Date(sp.subscription_expiration_date * 1000)

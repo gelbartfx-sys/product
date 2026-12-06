@@ -27,6 +27,8 @@ type Strength = WithResult['result']['strengths'][number];
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** «Собираем карту» показываем один раз — сразу после последнего теста, а не при каждом входе. */
 let justTested = false;
+/** «Было → стало» уже показали на экране оплаты следующей цели — на экране цели не повторяем. */
+let shownOnPaywall = false;
 
 /** Что будет в плане при выбранном уровне: занятий за 4 недели и минут в первую неделю. */
 function planTotals(p: Profile, level: Level) {
@@ -42,6 +44,12 @@ function bestRun(days: number[]) {
   return best;
 }
 
+/** «Назад» на шаге: возвращает к предыдущему экрану пути. */
+function StepNav({ onBack }: { onBack: () => void }) {
+  const { t } = useApp();
+  return <button className="pill back stepnav" onClick={() => { haptic(); onBack(); scrollTop(); }}>← {t.back}</button>;
+}
+
 /* ---------- 0. Оффер и мост: согласованное обещание из ролика ---------- */
 
 export function Offer({ onStart }: { onStart: () => void }) {
@@ -52,6 +60,7 @@ export function Offer({ onStart }: { onStart: () => void }) {
   if (phase === 'bridge') {
     return (
       <div key="bridge" className="screen offer">
+        <StepNav onBack={() => setPhase('offer')} />
         <h1 className="tile-in" style={st(0)}>{b.title}</h1>
         <p className="lead tile-in" style={st(1)}>{b.lead}</p>
         <ol className="road">
@@ -126,6 +135,7 @@ export function ProfileStep() {
 
   return (
     <div className="screen">
+      {i > 0 && <StepNav onBack={() => setI(i - 1)} />}
       <StepBar i={1} labels={t.steps.pre} why={why} />
       <div className="dots">{Array.from({ length: 6 }, (_, n) => <span key={n} className={n <= i ? 'on' : ''} />)}</div>
       <div key={i}>
@@ -211,14 +221,21 @@ export function TestsStep() {
   });
   const [shownBlock, setShownBlock] = useState(blockIdx);
   const [draft, setDraft] = useState<Answer>({ selected: [] });
+  const [edit, setEdit] = useState<number | null>(null); // вернулись к уже отвеченному вопросу
   const [busy, setBusy] = useState(false);
   const k = t.tests;
   const total = v.tests.reduce((n, b) => n + b.questions.length, 0);
   const answered = Object.keys(v.answers).length;
 
   const block = v.tests[shownBlock];
-  const qIdx = block.questions.find((q) => !v.answers[q]);
+  const qIdx = edit ?? block.questions.find((q) => !v.answers[q]);
   const q = qIdx === undefined ? null : qs[qIdx];
+  // вернулись к вопросу — показываем сохранённый ответ, его можно поправить
+  useEffect(() => {
+    const saved = qIdx === undefined ? undefined : v.answers[qIdx];
+    setDraft(saved ? structuredClone(saved) : { selected: [] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qIdx, shownBlock]);
   const posInBlock = qIdx === undefined ? block.questions.length : block.questions.indexOf(qIdx as never);
   const count = draft.selected.length + (draft.own?.trim() ? 1 : 0);
 
@@ -245,9 +262,17 @@ export function TestsStep() {
     const ok = await act({ type: 'answer', q: qIdx, answer: draft });
     setBusy(false);
     if (!ok) { hold(null); return; }
-    setDraft({ selected: [] });
     scrollTop();
-    if (last) setPhase('insight');
+    if (last) { setEdit(null); setPhase('insight'); return; }
+    // при правке идём к следующему уже отвеченному вопросу, иначе — к первому неотвеченному
+    const nextQ = block.questions[posInBlock + 1];
+    setEdit(edit !== null && nextQ !== undefined && v.answers[nextQ] ? nextQ : null);
+  };
+  const back = () => {
+    if (phase === 'q' && posInBlock > 0) setEdit(block.questions[posInBlock - 1]);
+    else if (phase === 'q') { setEdit(null); setPhase('intro'); }
+    else if (phase === 'insight') { setEdit(block.questions[block.questions.length - 1]); setPhase('q'); }
+    else if (shownBlock > 0) { setShownBlock(shownBlock - 1); setPhase('insight'); }
   };
   const autofill = async () => {
     setBusy(true);
@@ -264,6 +289,7 @@ export function TestsStep() {
 
   return (
     <div className="screen quiz">
+      {!(phase === 'intro' && shownBlock === 0) && <StepNav onBack={back} />}
       <StepBar i={2} labels={t.steps.pre} why={block.why} />
       <TestsHead answered={answered} total={total} blocks={v.tests} shown={shownBlock} />
       <div key={`${shownBlock}-${phase}-${qIdx}`}>
@@ -294,7 +320,7 @@ export function TestsStep() {
               <input className="own" placeholder={k.own} value={draft.own ?? ''} maxLength={300} onChange={(e) => setDraft({ ...draft, own: e.target.value })} />
             </div>
             <div className="nav">
-              <button className="btn primary grow" disabled={count === 0 || busy} onClick={submit}>{k.next}</button>
+              <button className="btn primary grow" disabled={count === 0 || busy} onClick={submit}>{edit !== null ? k.save : k.next}</button>
             </div>
             {DEMO && demoCreator() && <button className="btn ghost wide" disabled={busy} onClick={autofill}>{k.autofill}</button>}
           </>
@@ -311,7 +337,7 @@ export function TestsStep() {
               haptic();
               if (shownBlock < v.tests.length - 1) { setShownBlock(shownBlock + 1); setPhase('intro'); scrollTop(); }
               else { justTested = true; hold(null); }
-            }}>{shownBlock < v.tests.length - 1 ? k.nextBlock : k.toResult}</button>
+            }}>{shownBlock < v.tests.length - 1 ? k.nextBlock(v.tests[shownBlock + 1].title) : k.toResult}</button>
           </section>
         )}
       </div>
@@ -447,22 +473,59 @@ export function ResultStep() {
       <h1 className="rise" style={st(0)}>{t.result.title}</h1>
       <ListenButton text={resultSpeech(v)} />
       <MapView v={v} />
-      <button className="btn primary wide tile-in" style={st(10)} onClick={() => { haptic(); void act({ type: 'resultSeen' }); }}>{t.result.next}</button>
+      <button className="btn primary emerald wide tile-in" style={st(10)} onClick={() => { haptic(); void act({ type: 'resultSeen' }); }}>{t.result.next} →</button>
     </div>
   );
 }
 
-/* ---------- 4. Направление и оплата: бесплатно — кто ты, платно — что делать и как дойти ---------- */
+/* ---------- 4. Направление и оплата: бесплатно — кто ты, платно — цель и путь к ней ---------- */
+
+/** Выбор оплаты: одна цель разово или подписка на все следующие цели. */
+export function PlanChoice({ i0 = 0, only }: { i0?: number; only?: 'map' }) {
+  const { t, state, buy } = useApp();
+  const pw = t.paywall;
+  const [pick, setPick] = useState<'goal' | 'map'>('map');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const onBuy = async () => {
+    if (!tg && !DEMO) return setMsg(pw.disabled);
+    setBusy(true);
+    haptic();
+    const ok = await buy(pick);
+    setBusy(false);
+    if (!ok) setMsg(pw.failed);
+  };
+  const opts = [
+    { id: 'goal' as const, c: pw.goal, price: state.priceGoal },
+    { id: 'map' as const, c: pw.sub, price: state.price },
+  ].filter((o) => !only || o.id === only);
+  return (
+    <div className="plans">
+      {opts.map((o, n) => (
+        <button key={o.id} className={pick === o.id ? 'plan-card on tile-in' : 'plan-card tile-in'} style={st(i0 + n)} onClick={() => { haptic(); setPick(o.id); setMsg(''); }}>
+          <span className="pc-head">
+            <span className="pc-radio" aria-hidden />
+            <b>{o.c.title}</b>
+            {o.id === 'map' && <span className="pc-badge">{pw.sub.badge}</span>}
+            <span className="pc-price"><Count value={o.price} /> ⭐ <small>{o.c.price}</small></span>
+          </span>
+          <span className="pc-text">{o.c.text}</span>
+        </button>
+      ))}
+      <button className="btn primary emerald wide tile-in" style={st(i0 + 2)} disabled={busy} onClick={onBuy}>{pw.buy[pick]}</button>
+      {DEMO && !msg && <p className="note center">{pw.demo}</p>}
+      {msg && <p className="note center err">{msg}</p>}
+    </div>
+  );
+}
 
 export function DirectionStep() {
-  const { t, state, buy } = useApp();
+  const { t, state } = useApp();
   const v = state.journey as WithResult;
   const d = t.direction;
   const pw = t.paywall;
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState('');
   const [showMap, setShowMap] = useState(false);
-  useEffect(() => { void api.event('paywall_view', { product: 'map' }); }, []);
+  useEffect(() => { void api.event('paywall_view', { product: 'path' }); shownOnPaywall = true; }, []);
   if (showMap) {
     return (
       <Sheet title={t.result.title} onClose={() => setShowMap(false)}>
@@ -470,24 +533,28 @@ export function DirectionStep() {
       </Sheet>
     );
   }
-  const onBuy = async () => {
-    if (!tg && !DEMO) return setMsg(pw.disabled);
-    setBusy(true);
-    haptic();
-    const ok = await buy();
-    setBusy(false);
-    if (!ok) setMsg(pw.failed);
-  };
   const tot = v.profile ? planTotals(v.profile, 'medium') : null;
+  const again = v.history.length > 0;
   return (
     <div className="screen">
-      <section className="direction tile-in" style={st(0)}>
-        <span className="kicker"><Icon name="compass" size={14} />{d.kicker}</span>
-        <p className="direction-text">{v.direction}</p>
-      </section>
+      {again ? (
+        <>
+          <BeforeAfter v={v} />
+          <h1 className="rise" style={st(1)}>{d.next}</h1>
+          <p className="lead rise" style={st(1)}>{d.nextHook}</p>
+        </>
+      ) : (
+        <>
+          <section className="direction tile-in" style={st(0)}>
+            <span className="kicker"><Icon name="compass" size={14} />{d.kicker}</span>
+            <p className="direction-text">{v.direction}</p>
+          </section>
+          <p className="lead rise" style={st(1)}>{d.hook}</p>
+        </>
+      )}
       {tot && (
         <>
-          <p className="q-small rise" style={st(1)}>{d.preview}</p>
+          <p className="q-small rise" style={st(2)}>{d.preview}</p>
           <Facts i0={2} items={[
             [<Count key="w" value={4} />, t.m.weeks],
             [<Count key="s" value={tot.sessions} />, t.m.sessions],
@@ -498,14 +565,35 @@ export function DirectionStep() {
       )}
       <div className="receipt tile-in" style={st(6)}>
         <h2>{pw.title}</h2>
-        <p className="r-lead">{d.lead}</p>
+        <p className="r-lead">{pw.lead}</p>
         <ul className="r-items">{pw.items.map((x, n) => <li key={x} className="rise" style={st(n + 7)}>{x}</li>)}</ul>
-        <div className="r-total"><span>{pw.month}</span><strong><Count value={state.price} /> ⭐</strong></div>
-        <button className="btn primary wide" disabled={busy} onClick={onBuy}>{pw.buy}</button>
-        {DEMO && !msg && <p className="r-note">{pw.demo}</p>}
-        {msg && <p className="r-note">{msg}</p>}
       </div>
-      <button className="btn ghost wide tile-in" style={st(8)} onClick={() => { haptic(); setShowMap(true); }}>{d.back}</button>
+      <PlanChoice i0={8} />
+      <button className="btn ghost wide tile-in" style={st(11)} onClick={() => { haptic(); setShowMap(true); }}>{d.back}</button>
+    </div>
+  );
+}
+
+/* ---------- 4б. Продление: доступ кончился посреди пути — прогресс на месте ---------- */
+
+type WithFrozen = Extract<JourneyView, { frozen: unknown }>;
+
+export function RenewStep() {
+  const { t, state, openMenu } = useApp();
+  const f = (state.journey as WithFrozen).frozen;
+  return (
+    <div className="screen">
+      <section className="goal-head tile-in" style={st(0)}>
+        <Ring pct={f.progress} size={68} />
+        <span className="gh-body">
+          <span className="m-label">{t.renew.title}</span>
+          <span className="gh-goal">{f.goal}</span>
+          <span className="muted">{t.renew.lead(f.progress, f.day)}</span>
+        </span>
+      </section>
+      <p className="lead rise" style={st(1)}>{t.renew.hook}</p>
+      <PlanChoice i0={2} />
+      <button className="btn ghost wide tile-in" style={st(5)} onClick={() => { haptic(); openMenu('map'); }}>{t.direction.back}</button>
     </div>
   );
 }
@@ -549,7 +637,7 @@ export function GoalStep({ onDone }: { onDone?: () => void }) {
   return (
     <div className="screen">
       <StepBar i={1} labels={t.steps.post} why={g.why} />
-      <BeforeAfter v={v} />
+      {!shownOnPaywall && <BeforeAfter v={v} />}
       <h1 className="rise" style={st(1)}>{g.title}</h1>
       <p className="lead rise" style={st(2)}>{g.lead(prof.minutes, prof.days)}</p>
       <p className="note rise" style={st(3)}>{v.direction}</p>
@@ -581,7 +669,7 @@ export function GoalStep({ onDone }: { onDone?: () => void }) {
 
 /* ---------- 6. План: компактно, неделя раскрывается по касанию ---------- */
 
-function Weeks({ weeks, current }: { weeks: PlanWeek[]; current?: number }) {
+export function Weeks({ weeks, current }: { weeks: PlanWeek[]; current?: number }) {
   const { t } = useApp();
   const [open, setOpen] = useState<number | null>(current ?? null);
   return (

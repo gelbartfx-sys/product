@@ -21,8 +21,8 @@ export const config = {
   model: process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-5-5',
 
   // Цены в звёздах Telegram — гипотезы для теста, меняются без релиза
-  priceIkigai: num('PRICE_IKIGAI_STARS', 690),
-  priceMapMonth: num('PRICE_MAP_MONTH_STARS', 290),
+  priceGoal: num('PRICE_GOAL_STARS', 390),          // разово: одна цель и путь к ней (цикл 4 недели)
+  priceMapMonth: num('PRICE_MAP_MONTH_STARS', 290),  // подписка: все следующие цели, продлевается каждые 30 дней
 
   // Локальная разработка в обычном браузере без Telegram: заголовок "tma dev:<id>"
   devAuth: process.env.DEV_AUTH === '1',

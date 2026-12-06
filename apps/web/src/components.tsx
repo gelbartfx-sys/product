@@ -73,6 +73,13 @@ const ICONS: Record<string, string> = {
   check: 'M5 12.5l4.5 4.5L19 7',
   flame: 'M12 2s5.5 5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2.2 1-3.8 2.2-5 0 2 1 3.2 2.3 3.2 0-3.4-1-6.2 1-8.7z',
   arrow: 'M5 12h14M13 6l6 6-6 6',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  close: 'M6 6l12 12M18 6L6 18',
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
+  wallet: 'M3 7h18v12H3zM6 7l2-3h8l2 3M16 13h2',
+  sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  route: 'M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 17h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7',
+  gem: 'M12 3l6 9-6 9-6-9z',
 };
 
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {

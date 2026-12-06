@@ -141,8 +141,8 @@ export const DAYS = [3, 5, 7];
 
 export const TEST_BLOCKS = [
   { id: 'abilities', questions: [0, 5, 4], title: { ru: 'Твои способности', en: 'Your abilities' }, why: { ru: 'Найдём, что у тебя уже получается лучше, чем у других', en: 'We find what you already do better than others' } },
-  { id: 'energy', questions: [1, 2, 7], title: { ru: 'Твои силы', en: 'Your drive' }, why: { ru: 'Поймём, что тебя заряжает, а что забирает силы', en: 'We see what charges you and what drains you' } },
-  { id: 'values', questions: [3, 8, 6], title: { ru: 'Твои ценности', en: 'Your values' }, why: { ru: 'Узнаем, ради чего тебе стоит двигаться', en: 'We learn what is worth moving toward for you' } },
+  { id: 'energy', questions: [2, 7, 6], title: { ru: 'Твои силы', en: 'Your drive' }, why: { ru: 'Поймём, что тебя заряжает, а что выбивает из колеи', en: 'We see what charges you and what knocks you off track' } },
+  { id: 'values', questions: [3, 1, 8], title: { ru: 'Твои ценности', en: 'Your values' }, why: { ru: 'Узнаем, ради чего тебе стоит двигаться', en: 'We learn what is worth moving toward for you' } },
 ] as const;
 
 export type TestBlockId = (typeof TEST_BLOCKS)[number]['id'];
@@ -151,14 +151,14 @@ export type TestBlockId = (typeof TEST_BLOCKS)[number]['id'];
 const low = (x: string) => (x ? x.charAt(0).toLowerCase() + x.slice(1) : x);
 export const INSIGHT: Record<Lang, Record<TestBlockId, (a: string, b: string) => string>> = {
   ru: {
-    abilities: (a, b) => `Тебе легко даётся: ${low(a)}. И люди уже ценят тебя ${low(b)}. Это и есть опора, на которой строится твой путь.`,
+    abilities: (a, b) => `Тебе легко даётся: ${low(a)}. А люди уже приходят к тебе с просьбой: ${low(b)}. Это и есть опора, на которой строится твой путь.`,
     energy: (a, b) => `Силы прибавляются, ${low(a)}. А забирает их ${low(b)}. План построим так, чтобы первого было больше, а второго меньше.`,
-    values: (a, b) => `Прожить жизнь не зря для тебя значит: «${a}». А посвятить себя ты хочешь ${low(b)}. Цель поставим так, чтобы она вела к этому.`,
+    values: (a, b) => `Прожить жизнь не зря для тебя значит: «${a}». А роль, в которой ты видишь себя: ${low(b)}. Цель поставим так, чтобы она вела к этому.`,
   },
   en: {
-    abilities: (a, b) => `What comes easily to you: ${low(a)}. And people already value you for ${low(b)}. This is the foundation your path is built on.`,
+    abilities: (a, b) => `What comes easily to you: ${low(a)}. And people already come to you for: ${low(b)}. This is the foundation your path is built on.`,
     energy: (a, b) => `You gain strength when: ${low(a)}. What drains it: ${low(b)}. We will build the plan to give you more of the first and less of the second.`,
-    values: (a, b) => `A life that mattered, for you, means: "${a}". And you want to devote yourself to ${low(b)}. We will set a goal that leads there.`,
+    values: (a, b) => `A life that mattered, for you, means: "${a}". And the role you see yourself in: ${low(b)}. We will set a goal that leads there.`,
   },
 };
 
@@ -180,8 +180,10 @@ export const DIRECTION: Record<Lang, ((s: string) => string)[]> = {
 };
 
 type Goal = [string, string]; // [цель, критерий]
-export const GOALS: Record<Lang, [Goal, Goal, Goal][]> = {
+/** Цели по ступеням: [ступень][ситуация] → три уровня. Ступень 0 — первый цикл, 1 — следующие после достигнутой цели. */
+export const GOALS: Record<Lang, [Goal, Goal, Goal][][]> = {
   ru: [
+    [
     [['Попробовать 3 занятия, где нужна твоя сила, и выбрать одно', '3 пробы и выбранное занятие'],
       ['Попробовать 2 направления по 3 раза и собрать отзывы 3 людей', '6 проб и 3 отзыва'],
       ['Выбрать направление и сделать в нём первый результат, который можно показать', 'Готовый результат, показанный 3 людям']],
@@ -194,8 +196,24 @@ export const GOALS: Record<Lang, [Goal, Goal, Goal][]> = {
     [['Изучить направление и поговорить с 2 практиками', 'Изучены основы и 2 разговора'],
       ['Сделать первый учебный проект', 'Готовый учебный проект'],
       ['Сделать проект для реального человека и получить отзыв', 'Проект и отзыв']],
+    ],
+    [
+    [['Заниматься выбранным делом 3 раза в неделю и вести дневник результатов', '12 занятий и дневник'],
+      ['Сделать 3 результата в выбранном деле и показать их людям', '3 результата и 5 отзывов'],
+      ['Найти первого человека, которому полезно твоё дело, и сделать для него результат', 'Готовый результат для 1 человека']],
+    [['Выделить 3 часа в неделю на новое дело и вести учёт', '12 часов в новом деле'],
+      ['Сделать второй проект в новой сфере и собрать портфолио', '2 проекта в портфолио'],
+      ['Получить 3 заказа или собеседование в новой сфере', '3 заказа или собеседование']],
+    [['Убрать одну задачу, которая тормозит рост: передать или упростить', 'Задача убрана, время освободилось'],
+      ['Поднять один главный показатель своего дела', 'Показатель вырос и записан'],
+      ['Запустить новое направление или продукт и получить первых клиентов', '3 первых клиента']],
+    [['Практиковать новое направление 3 раза в неделю', '12 практик'],
+      ['Сделать 2 проекта для реальных людей и собрать отзывы', '2 проекта и 2 отзыва'],
+      ['Получить первую оплату в новом направлении', '1 оплата']],
+    ],
   ],
   en: [
+    [
     [['Try 3 activities that need your strength and pick one', '3 tries and one chosen activity'],
       ['Try 2 directions 3 times each and collect feedback from 3 people', '6 tries and 3 pieces of feedback'],
       ['Choose a direction and make a first result you can show', 'A finished result shown to 3 people']],
@@ -208,12 +226,29 @@ export const GOALS: Record<Lang, [Goal, Goal, Goal][]> = {
     [['Study the direction and talk to 2 practitioners', 'Basics studied and 2 conversations'],
       ['Make a first practice project', 'A finished practice project'],
       ['Make a project for a real person and get feedback', 'A project and feedback']],
+    ],
+    [
+    [['Do the chosen activity 3 times a week and keep a results log', '12 sessions and a log'],
+      ['Make 3 results in the chosen activity and show them to people', '3 results and 5 pieces of feedback'],
+      ['Find the first person your work helps and make a result for them', 'A finished result for 1 person']],
+    [['Set aside 3 hours a week for the new work and track them', '12 hours in the new work'],
+      ['Do a second project in the new field and build a portfolio', '2 projects in a portfolio'],
+      ['Get 3 orders or an interview in the new field', '3 orders or an interview']],
+    [['Remove one task that blocks growth: delegate or simplify it', 'Task removed, time freed up'],
+      ['Raise one key metric of your work', 'The metric grew and is recorded'],
+      ['Launch a new line or product and get first clients', '3 first clients']],
+    [['Practice the new direction 3 times a week', '12 practice sessions'],
+      ['Do 2 projects for real people and collect feedback', '2 projects and 2 pieces of feedback'],
+      ['Get your first payment in the new direction', '1 payment']],
+    ],
   ],
 };
 
 type Week = [string, string, string, string]; // [фокус недели, регулярное занятие, задача 1, задача 2]
-export const WEEKS: Record<Lang, Week[][]> = {
+/** Недели плана по ступеням: [ступень][ситуация] → 4 недели. */
+export const WEEKS: Record<Lang, Week[][][]> = {
   ru: [
+    [
     [['Исследую себя', 'Попробовать занятие, где нужна твоя сила', 'Выписать 10 занятий, где пригодится твоя сила', 'Выбрать из них 3 для проб'],
       ['Пробую', 'Проба одного из трёх занятий', 'Записать, что зарядило, а что утомило', 'Спросить одного человека, как ты выглядишь в этом деле'],
       ['Сравниваю', 'Углубиться в самое живое занятие', 'Оценить каждую пробу от 1 до 10', 'Найти человека, который уже этим занимается'],
@@ -230,8 +265,28 @@ export const WEEKS: Record<Lang, Week[][]> = {
       ['Учусь', 'Практика базового навыка', 'Найти 2 практиков направления', 'Задать им по 3 вопроса'],
       ['Делаю', 'Работа над первым проектом', 'Выбрать тему проекта', 'Показать черновик одному человеку'],
       ['Показываю', 'Довести проект', 'Получить отзыв', 'Решить, продолжать ли и как']],
+    ],
+    [
+    [['Углубляюсь', 'Регулярная практика выбранного дела', 'Выбрать один навык, который подтянуть', 'Найти пример, на который равняться'],
+      ['Делаю результат', 'Работа над результатом', 'Сделать первый результат', 'Показать его одному человеку'],
+      ['Показываю', 'Улучшать по отзывам', 'Собрать 3 отзыва', 'Сделать второй результат'],
+      ['Закрепляю', 'Довести практику до привычки', 'Сравнить с началом цикла', 'Записать, что дальше']],
+    [['Освобождаю время', 'Работа в новой сфере по расписанию', 'Найти 3 часа в неделе', 'Убрать одно дело, которое крадёт время'],
+      ['Собираю портфолио', 'Работа над вторым проектом', 'Описать первый проект как кейс', 'Показать кейс 3 людям'],
+      ['Выхожу к людям', 'Работа над проектом и откликами', 'Откликнуться на 5 предложений', 'Попросить рекомендацию у знакомого'],
+      ['Закрепляю', 'Довести проект до результата', 'Обновить план перехода', 'Записать, что дальше']],
+    [['Считаю', 'Учёт времени и результатов', 'Найти задачу, которая отнимает больше всего', 'Выбрать один главный показатель'],
+      ['Освобождаю', 'Работа над главным показателем', 'Передать или упростить одну задачу', 'Записать показатель на старте'],
+      ['Расту', 'Действия, которые двигают показатель', 'Попробовать новый способ привлечь людей', 'Спросить 3 клиентов, за что они выбирают тебя'],
+      ['Закрепляю', 'Сделать новый способ привычным', 'Сравнить показатель с началом', 'Записать, что дальше']],
+    [['Практикую', 'Практика навыка', 'Найти задачу сложнее прошлой', 'Найти сообщество практиков'],
+      ['Делаю для людей', 'Работа над проектом для человека', 'Найти человека, которому сделать проект', 'Договориться о сроке'],
+      ['Получаю отзывы', 'Доводить проект', 'Отдать проект и получить отзыв', 'Предложить работу ещё одному человеку'],
+      ['Закрепляю', 'Практика и второй проект', 'Решить, сколько стоит твоя работа', 'Записать, что дальше']],
+    ],
   ],
   en: [
+    [
     [['Exploring myself', 'Try an activity that needs your strength', 'List 10 activities where your strength helps', 'Pick 3 of them to try'],
       ['Trying', 'Try one of the three activities', 'Write down what charged you and what tired you', 'Ask one person how you come across doing it'],
       ['Comparing', 'Go deeper into the most alive activity', 'Rate each try from 1 to 10', 'Find someone who already does it'],
@@ -248,5 +303,25 @@ export const WEEKS: Record<Lang, Week[][]> = {
       ['Learning', 'Practice a basic skill', 'Find 2 practitioners in the field', 'Ask each of them 3 questions'],
       ['Doing', 'Work on the first project', 'Pick a project topic', 'Show a draft to one person'],
       ['Showing', 'Finish the project', 'Get feedback', 'Decide whether and how to continue']],
+    ],
+    [
+    [['Going deeper', 'Regular practice of the chosen activity', 'Pick one skill to improve', 'Find an example to look up to'],
+      ['Making a result', 'Work on the result', 'Make the first result', 'Show it to one person'],
+      ['Showing', 'Improve based on feedback', 'Collect 3 pieces of feedback', 'Make a second result'],
+      ['Locking it in', 'Turn the practice into a habit', 'Compare with the start of the cycle', 'Write down what is next']],
+    [['Freeing up time', 'Scheduled work in the new field', 'Find 3 hours in your week', 'Drop one thing that steals time'],
+      ['Building a portfolio', 'Work on the second project', 'Describe the first project as a case', 'Show the case to 3 people'],
+      ['Going out to people', 'Work on the project and applications', 'Apply to 5 offers', 'Ask a friend for a referral'],
+      ['Locking it in', 'Bring the project to a result', 'Update the transition plan', 'Write down what is next']],
+    [['Measuring', 'Track time and results', 'Find the task that takes the most', 'Pick one key metric'],
+      ['Freeing up', 'Work on the key metric', 'Delegate or simplify one task', 'Record the metric at the start'],
+      ['Growing', 'Actions that move the metric', 'Try a new way to attract people', 'Ask 3 clients why they choose you'],
+      ['Locking it in', 'Make the new way a habit', 'Compare the metric with the start', 'Write down what is next']],
+    [['Practicing', 'Skill practice', 'Find a task harder than the last', 'Find a community of practitioners'],
+      ['Doing it for people', 'Work on a project for a person', 'Find a person to make a project for', 'Agree on a deadline'],
+      ['Getting feedback', 'Finish the project', 'Hand over the project and get feedback', 'Offer work to one more person'],
+      ['Locking it in', 'Practice and a second project', 'Decide what your work is worth', 'Write down what is next']],
+    ],
   ],
 };
+

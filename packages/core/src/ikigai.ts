@@ -19,10 +19,10 @@ export const QUESTION_RULES: QuestionRule[] = [
   { id: 'energy', top: 3 },
   { id: 'meaning', top: 3 },
   { id: 'contribution', max: 5 },
-  { id: 'proven' },
+  { id: 'requests' },
   { id: 'environment' },
   { id: 'leaks', extra: true },
-  { id: 'motivation', max: 3, extra: true },
+  { id: 'role', max: 3, extra: true },
 ];
 
 export type Lang = 'ru' | 'en';
