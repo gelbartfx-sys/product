@@ -20,7 +20,7 @@ if grep -q '00000000-0000-0000-0000-000000000000' "$CONF"; then
   ID="$(W d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const x=JSON.parse(s).find(d=>d.name==="iki");process.stdout.write(x?x.uuid:"")}catch{}})')"
   if [ -z "$ID" ]; then
     OUT="$(W d1 create iki --location eeur 2>&1)" || { echo "$OUT"; exit 1; }
-    ID="$(printf '%s' "$OUT" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1)"
+    ID="$(printf '%s' "$OUT" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1 || true)"
   fi
   [ -n "$ID" ] || { echo "Не удалось получить id базы iki"; exit 1; }
   perl -pi -e "s/00000000-0000-0000-0000-000000000000/$ID/" "$CONF"
@@ -30,7 +30,7 @@ W d1 migrations apply iki --remote -y
 echo "4/6 Сборка и выкладка"
 npm run build >/dev/null
 OUT="$(W deploy 2>&1)" || { echo "$OUT"; exit 1; }
-URL="$(printf '%s' "$OUT" | grep -oE 'https://[a-z0-9.-]+\.workers\.dev' | head -1)"
+URL="$(printf '%s' "$OUT" | grep -oE 'https://[a-z0-9.-]+\.workers\.dev' | head -1 || true)"
 [ -n "$URL" ] || { echo "$OUT"; echo "Не нашёл адрес приложения в выводе wrangler"; exit 1; }
 if ! grep -q "^WEBAPP_URL = \"$URL\"" "$CONF"; then
   perl -pi -e "s|^WEBAPP_URL = \"[^\"]*\"|WEBAPP_URL = \"$URL\"|" "$CONF"
@@ -54,4 +54,6 @@ if ! git diff --quiet -- wrangler.toml 2>/dev/null; then
   git add wrangler.toml && git commit -q -m "Выкладка: база D1 и адрес приложения" && git push -q \
     || echo "(изменения wrangler.toml не отправлены в git — отправь их вручную)"
 fi
+echo ""
 echo "Готово: $URL"
+echo "Пришли эту строку в чат — дальше всё сделает Claude."
