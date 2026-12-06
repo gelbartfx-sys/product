@@ -69,7 +69,7 @@ export function Offer({ onStart }: { onStart: () => void }) {
   }
   return (
     <div key="offer" className="screen offer">
-      <div className="hero-buddy tile-in" style={st(0)}><Buddy size={170} track tappable /></div>
+      <div className="hero-buddy tile-in" style={st(0)}><Buddy size={150} track tappable /></div>
       <h1 className="tile-in" style={st(1)}>{o.title}</h1>
       <p className="lead tile-in" style={st(2)}>{o.sub}</p>
       <div className="who">

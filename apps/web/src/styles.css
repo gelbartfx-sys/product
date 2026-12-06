@@ -92,42 +92,34 @@ button, .opt, .todo-row, [role='switch'] { touch-action: manipulation; user-sele
 .topbar .row { flex-wrap: nowrap; }
 .topbar .pill { white-space: nowrap; }
 
-/* помощник — силуэт «Проводника»: капюшон, тёмная голова в живом пламени, глаза */
+/* знак-помощник: сияющий ромбик — свечение, блик, искры */
 .buddy { position: relative; display: inline-block; flex: none; line-height: 0; }
 .buddy svg { width: 100%; height: 100%; overflow: visible; }
 .buddy.tap { cursor: pointer; }
-.g-glow { transform-box: fill-box; transform-origin: center; animation: g-pulse 3s ease-in-out infinite alternate; }
-.g-body { transform-box: fill-box; transform-origin: 50% 100%; animation: g-breathe 3.6s ease-in-out infinite alternate; }
-.g-head { animation: g-bob 3.6s ease-in-out infinite alternate; }
-.g-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: g-flick 2.2s ease-in-out infinite alternate; }
-.g-flame.f2 { transform-origin: 100% 80%; animation-duration: 1.7s; animation-delay: -.4s; }
-.g-flame.f3 { transform-origin: 0% 80%; animation-duration: 1.9s; animation-delay: -1s; }
-.g-flame.f4 { transform-origin: 0% 100%; animation-duration: 1.5s; animation-delay: -.7s; }
-.g-flame.f5 { transform-origin: 100% 100%; animation-duration: 1.3s; animation-delay: -.2s; }
-.g-flame.f6 { animation-duration: 2.6s; animation-delay: -1.3s; }
-.b-eye { transform-box: fill-box; transform-origin: center; animation: b-blink 5.2s infinite; }
-.b-follow { transform: translate(var(--lx, 0px), var(--ly, 0px)); transition: transform .3s var(--ease); }
-.b-look { animation: b-look 7s ease-in-out infinite; }
-.buddy.track .b-look { animation: none; }
-.b-open, .b-joy { transform-box: fill-box; transform-origin: center; transition: opacity .2s var(--ease), transform .45s var(--spring); }
-.b-joy { opacity: 0; transform: scale(.6); }
-.buddy.happy .b-open { opacity: 0; transform: scaleY(.2); }
-.buddy.happy .b-joy { opacity: 1; transform: scale(1); }
-.buddy.happy .g-head { animation: b-hop .55s var(--spring) 2; }
-.buddy.happy .g-flame, .buddy.think .g-flame { animation-duration: .7s; }
-.buddy.think .b-open { transform: scaleY(.5); }
-.buddy.think .b-look { animation: b-think 1.4s ease-in-out infinite alternate; }
-.buddy.think .g-glow { animation-duration: 1s; }
-.hero-buddy { display: grid; place-items: center; padding: 0 0 6px; }
-@keyframes g-pulse { from { opacity: .7; transform: scale(.96); } to { opacity: 1; transform: scale(1.04); } }
-@keyframes g-breathe { from { transform: scaleY(1); } to { transform: scaleY(1.015); } }
-@keyframes g-bob { from { transform: translateY(1px); } to { transform: translateY(-1.5px); } }
-@keyframes g-flick { 0% { transform: scale(1, .95) skewX(-1.5deg); opacity: .88; } 50% { transform: scale(.98, 1.04) skewX(1deg); opacity: 1; } 100% { transform: scale(1.02, .98) skewX(2deg); opacity: .92; } }
-@keyframes b-blink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(.08); } }
-@keyframes b-look { 0%, 18% { transform: translate(0, 0); } 26%, 44% { transform: translate(2.4px, -.6px); } 52%, 70% { transform: translate(-2.4px, .4px); } 78%, 92% { transform: translate(0, 1.4px); } }
-@keyframes b-think { from { transform: translate(1.8px, -2.4px); } to { transform: translate(-1px, -2.4px); } }
-@keyframes b-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-5px); } }
-@media (prefers-reduced-motion: reduce) { .g-glow, .g-body, .g-head, .g-flame, .b-eye, .b-look { animation: none; } }
+.r-glow { transform-box: fill-box; transform-origin: center; animation: r-pulse 2.8s ease-in-out infinite alternate; }
+.r-lean { transform-box: view-box; transform-origin: 50% 50%; transform: translateY(var(--ly, 0px)) rotate(var(--rot, 0deg)); transition: transform .45s var(--spring); }
+.r-float { animation: r-float 3.4s ease-in-out infinite alternate; }
+.r-gem { transform-box: fill-box; transform-origin: center; transition: transform .45s var(--spring); }
+.r-shine { animation: r-shine 3.6s var(--ease) infinite; }
+.r-spark { transform-box: fill-box; transform-origin: center; animation: r-twinkle 2.4s ease-in-out infinite; opacity: 0; }
+.r-spark.s2 { animation-delay: -.9s; }
+.r-spark.s3 { animation-delay: -1.7s; }
+.buddy.think .r-glow { animation-duration: .9s; }
+.buddy.think .r-shine { animation-duration: 1.4s; }
+.buddy.think .r-gem { animation: r-breath .9s ease-in-out infinite alternate; }
+.buddy.happy .r-float { animation: r-hop .55s var(--spring) 2; }
+.buddy.happy .r-gem { transform: scale(1.1); }
+.buddy.happy .r-glow { animation: r-flash .6s ease-out 2; }
+.buddy.happy .r-spark { animation-duration: .7s; }
+.hero-buddy { display: grid; place-items: center; padding: 0 0 4px; }
+@keyframes r-pulse { from { opacity: .6; transform: scale(.92); } to { opacity: 1; transform: scale(1.06); } }
+@keyframes r-float { from { transform: translateY(2px); } to { transform: translateY(-3px); } }
+@keyframes r-shine { 0%, 55% { transform: translateX(0); opacity: 0; } 60% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(110px); opacity: 0; } }
+@keyframes r-twinkle { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0deg); } 45% { opacity: 1; transform: scale(1) rotate(45deg); } 60% { opacity: .9; } }
+@keyframes r-breath { from { transform: scale(.96); } to { transform: scale(1.04); } }
+@keyframes r-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-9px); } }
+@keyframes r-flash { 0% { opacity: 1; transform: scale(1.25); } 100% { opacity: .7; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .r-glow, .r-float, .r-shine, .r-spark, .r-gem { animation: none; } .r-spark { opacity: .8; } }
 
 /* ---------- движение ---------- */
 
