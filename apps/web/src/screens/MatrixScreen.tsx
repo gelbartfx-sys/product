@@ -1,52 +1,52 @@
-import { useCallback, useEffect, useState } from 'react';
-import { api, type BlockInfo } from '../api';
+import { useCallback, useState } from 'react';
+import { api, K, type BlockInfo } from '../api';
+import { useWarm } from '../cache';
 import { useApp } from '../ctx';
-import { ErrorBox, MatrixChart, Paywall, Reading, Sheet, Spinner } from '../components';
+import { BLOCK_RUNE, ErrorBox, Gauge, MatrixChart, Motes, Paywall, Reading, Rune, RuneRing, Sheet, Spinner, st } from '../components';
 import { haptic, share } from '../tg';
 
 function ReadingSheet({ block, onClose }: { block: BlockInfo; onClose: () => void }) {
-  const { t } = useApp();
-  const [text, setText] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const load = useCallback(() => {
-    setFailed(false);
-    api.block(block.id).then((r) => setText(r.text)).catch(() => setFailed(true));
-  }, [block.id]);
-  useEffect(load, [load]);
+  const { t, state } = useApp();
+  // текст обычно уже прогрет в простое — открывается мгновенно
+  const { data, failed, reload } = useWarm(K.block(state.user.lang, block.id), () => api.block(block.id));
+  const text = data?.text;
   return (
     <Sheet title={block.title} onClose={onClose}>
-      <div className="chips">{block.energies.map((e) => <span key={e.key} className="chip">{e.id} · {e.name}</span>)}</div>
-      {failed ? <ErrorBox onRetry={load} /> : text ? <Reading text={text} /> : <Spinner label={t.matrix.loading} />}
+      <div className="chips rise" style={st(1)}><span className="rune-badge"><Rune name={BLOCK_RUNE[block.id]} size={15} /></span>{block.energies.map((e) => <span key={e.key} className="chip"><b>{e.id}</b> {e.name}</span>)}</div>
+      {failed ? <ErrorBox onRetry={reload} /> : text ? <div className="tile"><Reading text={text} /></div> : <Spinner label={t.matrix.loading} />}
     </Sheet>
   );
 }
 
-function UnlockForm() {
-  const { t, setState } = useApp();
-  const [qs, setQs] = useState<{ id: string; title: string; options: string[] }[]>([]);
+function UnlockForm({ i }: { i: number }) {
+  const { t, setState, state } = useApp();
+  const qs = useWarm(K.form(state.user.lang), api.form).data ?? [];
   const [vals, setVals] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.form().then(setQs).catch(() => undefined); }, []);
   const ready = qs.length > 0 && qs.every((q) => vals[q.id] !== undefined);
   const submit = async () => {
     setBusy(true);
     try {
-      setState(await api.submitForm(vals));
+      const s = await api.submitForm(vals);
       haptic('success');
+      setState(s);
     } finally {
       setBusy(false);
     }
   };
   return (
-    <div className="card unlock">
+    <div className="tile accent-edge tile-in" style={st(i)}>
+      <span className="kicker"><span className="dot green" />{t.matrix.formKicker}</span>
       <h2>{t.matrix.formTitle}</h2>
-      <p className="lead">{t.matrix.formLead}</p>
+      <p className="muted-strong">{t.matrix.formLead}</p>
       {qs.map((q) => (
         <fieldset key={q.id}>
           <legend>{q.title}</legend>
           <div className="options">
-            {q.options.map((o, i) => (
-              <button key={o} className={vals[q.id] === i ? 'opt on' : 'opt'} onClick={() => { haptic(); setVals({ ...vals, [q.id]: i }); }}>{o}</button>
+            {q.options.map((o, n) => (
+              <button key={o} className={vals[q.id] === n ? 'opt on' : 'opt'} onClick={() => { haptic(); setVals({ ...vals, [q.id]: n }); }}>
+                <span>{o}</span>
+              </button>
             ))}
           </div>
         </fieldset>
@@ -66,38 +66,45 @@ export function MatrixScreen() {
 
   const opened = blocks.filter((b) => b.unlocked).length;
   const free = new Set(blocks.filter((b) => b.tier === 'free').flatMap((b) => b.energies.map((e) => e.key)));
-  const formBlocks = blocks.filter((b) => b.tier === 'form');
-  const ikigaiBlocks = blocks.filter((b) => b.tier === 'ikigai');
+  const showForm = !state.user.formDone && !state.user.ikigaiPaid && !state.user.mapActive;
+  const showPaywall = !state.user.ikigaiPaid && !state.user.mapActive;
+  let i = 2;
 
   const card = (b: BlockInfo) => (
-    <button key={b.id} className={b.unlocked ? 'block' : 'block locked'} disabled={!b.unlocked} onClick={() => { haptic(); setOpen(b); }}>
+    <button key={b.id} className={b.unlocked ? 'tile block tile-in' : 'tile block locked tile-in'} style={st(i++)} disabled={!b.unlocked}
+      onClick={() => { haptic(); setOpen(b); }}>
       <div className="block-head">
+        <span className="rune-badge"><Rune name={BLOCK_RUNE[b.id]} size={15} /></span>
         <span className="block-title">{b.title}</span>
-        {b.tier === 'free' && <span className="badge">{t.matrix.free}</span>}
+        {b.tier === 'free' && <span className="badge"><span className="dot green" />{t.matrix.free}</span>}
         {!b.unlocked && <span className="lock" aria-hidden>🔒</span>}
+        {b.unlocked && <span className="go" aria-hidden>›</span>}
       </div>
       <div className="teaser">{b.teaser}</div>
       {b.energies.length > 0 && (
-        <div className="chips">{b.energies.slice(0, 4).map((e) => <span key={e.key} className="chip">{e.id} · {e.name}</span>)}</div>
+        <div className="chips">{b.energies.slice(0, 4).map((e) => <span key={e.key} className="chip"><b>{e.id}</b> {e.name}</span>)}</div>
       )}
     </button>
   );
 
   return (
     <div className="screen">
-      <header className="hero">
-        <MatrixChart m={m} highlight={free} />
-        <div className="progress">
-          <div className="bar"><span style={{ width: `${(opened / blocks.length) * 100}%` }} /></div>
-          <span className="muted">{t.matrix.opened(opened, blocks.length)}</span>
+      <section className="tile hero tile-in" style={st(0)}>
+        <div className="chart-wrap">
+          <RuneRing />
+          <Motes />
+          <MatrixChart m={m} highlight={free} />
         </div>
-      </header>
+      </section>
+      <section className="tile tile-in gauge-tile" style={st(1)}>
+        <Gauge part={opened} total={blocks.length} label={t.matrix.gauge} sub={t.matrix.openedShort(opened, blocks.length)} />
+      </section>
 
       {blocks.filter((b) => b.tier === 'free').map(card)}
-      {formBlocks.map(card)}
-      {!state.user.formDone && !state.user.ikigaiPaid && !state.user.mapActive && <UnlockForm />}
-      {ikigaiBlocks.map(card)}
-      {!state.user.ikigaiPaid && !state.user.mapActive && <Paywall product="ikigai" />}
+      {blocks.filter((b) => b.tier === 'form').map(card)}
+      {showForm && <UnlockForm i={i++} />}
+      {blocks.filter((b) => b.tier === 'ikigai').map(card)}
+      {showPaywall && <Paywall product="ikigai" i={i++} />}
 
       {state.tail && <p className="note center">{t.matrix.tail}: {state.tail.join('-')}</p>}
       <button className="btn ghost wide" onClick={() => share(t.onboarding.title)}>{t.share}</button>

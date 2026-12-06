@@ -74,6 +74,16 @@ export interface TodayDto {
   week: { date: string; count: number }[];
 }
 
+/** Ключи прогрева: по ним экраны берут данные из памяти. */
+export const K = {
+  block: (lang: Lang, id: string) => `block:${lang}:${id}`,
+  form: (lang: Lang) => `form:${lang}`,
+  questions: (lang: Lang) => `questions:${lang}`,
+  ikigaiMap: (lang: Lang) => `ikigai-map:${lang}`,
+  actionMap: 'action-map',
+  today: () => `today:${localDate()}`,
+};
+
 export function localDate(d = new Date()) {
   const off = d.getTimezoneOffset();
   return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);

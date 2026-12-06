@@ -20,3 +20,8 @@ export function useApp() {
   if (!c) throw new Error('no ctx');
   return c;
 }
+
+/** Прокрутка окна наверх: прокручивается не страница, а содержимое стеклянного окна. */
+export function scrollTop() {
+  document.getElementById('scroller')?.scrollTo({ top: 0 });
+}

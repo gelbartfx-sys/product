@@ -1,7 +1,15 @@
-/** Тонкая обёртка над Telegram WebApp SDK (скрипт подключён в index.html). */
+/**
+ * Тонкая обёртка над Telegram WebApp SDK.
+ * Мост собран в бандл из @twa-dev/sdk (копия официального скрипта), а не грузится с telegram.org:
+ * так первый экран не ждёт чужой адрес (в Небулах это было 95 % загрузки).
+ */
+import '@twa-dev/sdk';
 interface TgWebApp {
   initData: string;
-  initDataUnsafe: { user?: { language_code?: string }; start_param?: string };
+  initDataUnsafe: { user?: { language_code?: string; first_name?: string }; start_param?: string };
+  setHeaderColor?: (c: string) => void;
+  setBackgroundColor?: (c: string) => void;
+  setBottomBarColor?: (c: string) => void;
   colorScheme: 'light' | 'dark';
   ready(): void;
   expand(): void;
@@ -25,6 +33,14 @@ export function initTelegram() {
   tg.ready();
   tg.expand();
   tg.disableVerticalSwipes?.();
+  // приложение всегда в тёмном стекле — красим рамку Telegram в тон
+  tg.setHeaderColor?.('#141216');
+  tg.setBackgroundColor?.('#141216');
+  tg.setBottomBarColor?.('#141216');
+}
+
+export function firstName(): string {
+  return tg?.initDataUnsafe.user?.first_name ?? '';
 }
 
 export function haptic(kind: 'light' | 'success' | 'error' = 'light') {

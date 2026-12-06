@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, type State } from './api';
-import { Ctx, type Tab } from './ctx';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { api, K, type State } from './api';
+import { drop, idle, warm } from './cache';
+import { Ctx, scrollTop, type Tab } from './ctx';
 import { DICT } from './i18n';
-import { haptic, openInvoice } from './tg';
+import { firstName, haptic, openInvoice } from './tg';
 import { Spinner } from './components';
 import { Onboarding } from './screens/Onboarding';
 import { MatrixScreen } from './screens/MatrixScreen';
@@ -12,6 +14,19 @@ import { TodayScreen } from './screens/TodayScreen';
 
 const TABS: Tab[] = ['matrix', 'ikigai', 'map', 'today'];
 const ICONS: Record<Tab, string> = { matrix: '✦', ikigai: '◎', map: '▦', today: '✓' };
+
+type VT = { startViewTransition?: (cb: () => void) => unknown };
+
+/**
+ * Смена раздела как в V25: старый уходит со сдвигом и размытием, новый въезжает
+ * по направлению (--dir), плитки нового раздела заново входят друг за другом.
+ */
+function transition(dir: number, update: () => void) {
+  document.documentElement.style.setProperty('--dir', String(dir));
+  const d = document as unknown as VT;
+  if (d.startViewTransition) d.startViewTransition(() => flushSync(update));
+  else update();
+}
 
 export function App() {
   const [state, setState] = useState<State | null>(null);
@@ -28,6 +43,28 @@ export function App() {
     refresh().catch(() => setFailed(true));
     void api.event('open', { src: new URLSearchParams(location.search).get('src') });
   }, [refresh]);
+
+  // Прогрев в простое: всё, куда ведёт одно касание, заранее в памяти
+  useEffect(() => {
+    if (!state?.user.birthDate) return;
+    const { lang, formDone, ikigaiPaid, mapActive } = state.user;
+    let stop = false;
+    idle(async () => {
+      try {
+        if (!formDone && !ikigaiPaid && !mapActive) await warm(K.form(lang), api.form);
+        if (ikigaiPaid || mapActive) await warm(K.questions(lang), api.questions);
+        if (mapActive) {
+          await warm(K.actionMap, api.actionMap);
+          await warm(K.today(), api.today);
+        }
+        for (const b of state.blocks ?? []) {
+          if (stop) return;
+          if (b.unlocked) await warm(K.block(lang, b.id), () => api.block(b.id));
+        }
+      } catch { /* прогрев не обязателен */ }
+    });
+    return () => { stop = true; };
+  }, [state]);
 
   const buy = useCallback(async (product: 'ikigai' | 'map') => {
     try {
@@ -47,35 +84,71 @@ export function App() {
     }
   }, [refresh]);
 
-  const go = useCallback((t: Tab) => { setTab(t); window.scrollTo(0, 0); }, []);
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const go = useCallback((next: Tab) => {
+    const cur = tabRef.current;
+    if (cur === next) return;
+    transition(TABS.indexOf(next) > TABS.indexOf(cur) ? 1 : -1, () => { setTab(next); scrollTop(); });
+  }, []);
 
   const ctx = useMemo(() => state && ({ state, t: DICT[state.user.lang], refresh, setState, buy, go }), [state, refresh, buy, go]);
 
-  if (failed) return <div className="screen"><p className="note center">Error. Reopen the app.</p></div>;
-  if (!ctx) return <div className="screen"><Spinner label="" /></div>;
+  const shell = (body: ReactNode, header?: ReactNode, footer?: ReactNode) => (
+    <>
+      <div className="room" aria-hidden />
+      <div className="window">
+        {header}
+        <div className="scroller" id="scroller">{body}</div>
+        {footer}
+      </div>
+    </>
+  );
+
+  if (failed) return shell(<div className="screen"><p className="note center">Error. Reopen the app.</p></div>);
+  if (!ctx) return shell(<div className="screen"><Spinner label="" /></div>);
 
   const switchLang = async () => {
     const lang = ctx.state.user.lang === 'ru' ? 'en' : 'ru';
+    haptic();
+    drop();
+    transition(1, () => undefined);
     setState(await api.profile({ lang }));
   };
+  const name = firstName();
+  const idx = TABS.indexOf(tab);
 
   return (
     <Ctx.Provider value={ctx}>
-      <div className="topbar">
-        <span className="brand">{ctx.t.appName}</span>
-        <button className="link lang" onClick={switchLang}>{ctx.state.user.lang === 'ru' ? 'EN' : 'RU'}</button>
-      </div>
-      {!ctx.state.user.birthDate ? (
-        <Onboarding />
-      ) : (
-        <>
-          <main>
+      {shell(
+        !ctx.state.user.birthDate ? (
+          <Onboarding />
+        ) : (
+          <main key={tab} className="view">
             {tab === 'matrix' && <MatrixScreen />}
             {tab === 'ikigai' && <IkigaiScreen />}
             {tab === 'map' && <MapScreen />}
             {tab === 'today' && <TodayScreen />}
           </main>
-          <nav className="tabbar">
+        ),
+        <header className="topbar">
+          <div className="brand">
+            <span className="orb" />
+            <span>{ctx.t.appName}</span>
+          </div>
+          <div className="row gap">
+            <button className="pill lang" onClick={switchLang}>{ctx.state.user.lang === 'ru' ? 'EN' : 'RU'}</button>
+            {name && (
+              <span className="hi">
+                <span className="avatar">{name[0]}</span>
+                {name}
+              </span>
+            )}
+          </div>
+        </header>,
+        ctx.state.user.birthDate ? (
+          <nav className="tabbar" style={{ '--idx': idx, '--n': TABS.length } as CSSProperties}>
+            <span className="tab-pill" aria-hidden />
             {TABS.map((x) => (
               <button key={x} className={tab === x ? 'tab on' : 'tab'} onClick={() => { haptic(); go(x); void api.event('tab', { tab: x }); }}>
                 <span className="icon">{ICONS[x]}</span>
@@ -83,7 +156,7 @@ export function App() {
               </button>
             ))}
           </nav>
-        </>
+        ) : undefined,
       )}
     </Ctx.Provider>
   );
