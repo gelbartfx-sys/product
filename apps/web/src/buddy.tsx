@@ -75,7 +75,7 @@ export function Buddy({ size = 96, mood = 'idle', track = false, tappable = fals
       role="img"
       aria-label="помощник"
     >
-      <svg viewBox="0 0 100 100" aria-hidden>
+      <svg viewBox="-30 -30 160 160" aria-hidden>
         <defs>
           {lin('tl', '#f0fff7', '#74f5c0')}
           {lin('tr', '#9ff8d2', '#27d18c', '1', '0', '0', '1')}

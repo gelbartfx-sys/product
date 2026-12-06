@@ -145,7 +145,10 @@ export function ProfileStep() {
             <div className="tile tile-in" style={st(1)}>
               <label className="field">
                 <span>{t.profile.date}</span>
-                <input type="date" value={date} max={new Date().toISOString().slice(0, 10)} min="1900-01-01" onChange={(e) => setDate(e.target.value)} />
+                <span className="date-wrap">
+                  <input type="date" value={date} data-empty={date ? undefined : '1'} max={new Date().toISOString().slice(0, 10)} min="1900-01-01" onChange={(e) => setDate(e.target.value)} />
+                  {!date && <span className="date-ph">{t.profile.datePh}</span>}
+                </span>
               </label>
               <div className="consent">
                 <span>{t.profile.consent}</span>

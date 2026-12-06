@@ -34,6 +34,7 @@ const ru = {
     dateTitle: 'Твоя дата рождения',
     dateWhy: 'По дате точнее подберём твои сильные стороны',
     date: 'Дата рождения',
+    datePh: 'дд.мм.гггг',
     consent: 'Даю согласие на обработку даты рождения и ответов',
     next: 'Дальше — твой ритм',
     why: {
@@ -303,6 +304,7 @@ const en: Dict = {
     dateTitle: 'When were you born?',
     dateWhy: 'Your date helps us match your strengths more precisely',
     date: 'Date of birth',
+    datePh: 'dd/mm/yyyy',
     consent: 'I agree to the processing of my birth date and answers',
     next: 'Next — your rhythm',
     why: {
