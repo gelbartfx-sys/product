@@ -9,10 +9,10 @@ import { InstallGuide } from './Device';
 
 /*
  * Вход вне Telegram — тот же аккаунт, что в боте. Пароля нет, подпись проверяет сервер (auth.ts).
- *   В браузере — Telegram Login Widget (скрипт Telegram грузится только здесь).
- *   В приложении со значка — через бота: открываем t.me/<бот>?start=login_<код>, человек жмёт «Да, войти»,
- *   приложение раз в пару секунд спрашивает сервер и получает токен. На iPhone это единственный надёжный путь:
- *   у приложения со значка своё хранилище, вход из Safari туда не переносится, а окна входа там не работают.
+ *   Главный способ — через бота, без номера телефона: открываем t.me/<бот>?start=login_<код>, человек жмёт «Да, войти»,
+ *   приложение раз в пару секунд спрашивает сервер и получает токен. В приложении со значка на iPhone это единственный путь:
+ *   у него своё хранилище, а окна входа там не работают.
+ *   Запасной способ в браузере — Telegram Login Widget (просит номер телефона; скрипт Telegram грузится только здесь).
  * После любого входа сервер выдаёт токен на год — входить заново не придётся.
  */
 declare global {
@@ -103,11 +103,12 @@ export function Login({ onDone }: { onDone: () => void }) {
           <a className="btn ghost wide" href={link} target="_blank" rel="noopener" onClick={() => haptic()}>{t.login.reopen}</a>
         </section>
       )}
-      {bot && !code && app && (
+      {bot && !code && (
         <button className="btn primary wide tile-in" style={st(3)} onClick={viaBot}><Icon name="send" size={16} />{t.login.viaBot}</button>
       )}
-      {bot && !app && <div className="tg-login tile-in" style={st(3)} ref={box} />}
-      {bot && !code && !app && <button className="link-row center rise" style={st(4)} onClick={viaBot}>{t.login.viaBotAlt}</button>}
+      {bot && !code && <p className="note center rise" style={st(4)}>{t.login.viaBotNote}</p>}
+      {bot && !app && !code && <p className="q-small center rise" style={st(5)}>{t.login.orPhone}</p>}
+      {bot && !app && <div className="tg-login tile-in" style={st(5)} ref={box} />}
       {expired && <p className="note err center">{t.login.expired}</p>}
       <p className="note center rise" style={st(5)}>{t.login.note}</p>
       {!app && (guide
