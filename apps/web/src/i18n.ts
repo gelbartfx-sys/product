@@ -10,7 +10,7 @@ const ru = {
   appName: 'Карта потенциала',
   // AIDA: внимание — заголовок, интерес — вопрос, желание — два сегмента, действие — кнопка
   offer: {
-    title: 'Всё уже есть в тебе. Осталось увидеть путь',
+    title: 'Твои таланты уже в тебе. Осталось увидеть путь',
     sub: 'Туда ли ты идёшь? Проверим за 10 минут.',
     who: [
       ['briefcase', 'Есть своё дело — найдёшь, где расти'],
@@ -194,7 +194,7 @@ type Dict = typeof ru;
 const en: Dict = {
   appName: 'Potential Map',
   offer: {
-    title: 'It is all already in you. Now see your path',
+    title: 'Your talents are already in you. Now see your path',
     sub: 'Are you heading the right way? Find out in 10 minutes.',
     who: [
       ['briefcase', 'Have your own thing — find where to grow'],
