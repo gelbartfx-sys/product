@@ -10,3 +10,5 @@ data/
 # материалы партнёра и личные данные
 content/private/
 .DS_Store
+.wrangler/
+.dev.vars

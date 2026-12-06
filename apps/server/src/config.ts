@@ -1,33 +1,46 @@
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+/**
+ * Настройки сервера из переменных окружения. Одинаково работает в Node (process.env)
+ * и в Cloudflare Workers (переменные и секреты приходят в env каждого запроса — applyEnv).
+ * Пути к файлам — только в Node, они в paths.ts.
+ */
+type EnvLike = Record<string, unknown>;
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-
-function num(name: string, def: number) {
-  const v = process.env[name];
-  return v ? Number(v) : def;
-}
-
-export const config = {
-  root,
-  port: num('PORT', 8787),
-  botToken: process.env.BOT_TOKEN ?? '',
-  webAppUrl: process.env.WEBAPP_URL ?? '',
-  dbPath: process.env.DB_PATH ?? path.join(root, 'data', 'karta.db'),
-  contentDir: process.env.CONTENT_DIR ?? path.join(root, 'content'),
-  webDist: path.join(root, 'apps', 'web', 'dist'),
-
-  anthropicKey: process.env.ANTHROPIC_API_KEY ?? '',
-  model: process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-5-5',
-
-  // Цены в звёздах Telegram — гипотезы для теста, меняются без релиза
-  priceGoal: num('PRICE_GOAL_STARS', 390),          // разово: одна цель и путь к ней (цикл 4 недели)
-  priceMapMonth: num('PRICE_MAP_MONTH_STARS', 290),  // подписка: все следующие цели, продлевается каждые 30 дней
-
-  // Локальная разработка в обычном браузере без Telegram: заголовок "tma dev:<id>"
-  devAuth: process.env.DEV_AUTH === '1',
+const str = (e: EnvLike, k: string, def = '') => (typeof e[k] === 'string' && e[k] ? (e[k] as string) : def);
+const num = (e: EnvLike, k: string, def: number) => {
+  const v = Number(str(e, k));
+  return Number.isFinite(v) && str(e, k) ? v : def;
 };
 
-export function requireBot() {
-  if (!config.botToken) throw new Error('BOT_TOKEN не задан (см. .env.example)');
+function read(e: EnvLike) {
+  return {
+    port: num(e, 'PORT', 8787),
+    botToken: str(e, 'BOT_TOKEN'),
+    botUsername: str(e, 'BOT_USERNAME'),        // без @ — для входа на сайте через Telegram
+    webAppUrl: str(e, 'WEBAPP_URL'),
+    webhookSecret: str(e, 'WEBHOOK_SECRET'),    // сверяется с заголовком Telegram на /bot
+
+    anthropicKey: str(e, 'ANTHROPIC_API_KEY'),
+    model: str(e, 'ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
+    coachModel: str(e, 'COACH_MODEL', 'claude-haiku-5-5'), // быстрый ответ важнее для голоса
+    coachDailyLimit: num(e, 'COACH_DAILY_LIMIT', 30),       // сообщений Проводнику в день на человека
+
+    // озвучка нейтральным синтезированным голосом (Azure Speech, бесплатный уровень F0)
+    ttsKey: str(e, 'AZURE_SPEECH_KEY'),
+    ttsRegion: str(e, 'AZURE_SPEECH_REGION'),
+
+    // Цены в звёздах Telegram — гипотезы для теста, меняются без релиза
+    priceGoal: num(e, 'PRICE_GOAL_STARS', 390),          // разово: одна цель и путь к ней (цикл 4 недели)
+    priceMapMonth: num(e, 'PRICE_MAP_MONTH_STARS', 290),  // подписка: все следующие цели, каждые 30 дней
+    priceCoachMonth: num(e, 'PRICE_COACH_MONTH_STARS', 590), // подписка с Проводником: путь + ИИ, каждые 30 дней
+
+    // Локальная разработка в обычном браузере без Telegram: заголовок "tma dev:<id>"
+    devAuth: str(e, 'DEV_AUTH') === '1',
+  };
+}
+
+export const config = read(typeof process !== 'undefined' ? process.env : {});
+
+/** Workers: переменные и секреты приходят в env, а не в process.env. */
+export function applyEnv(env: EnvLike) {
+  Object.assign(config, read(env));
 }

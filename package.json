@@ -7,7 +7,7 @@
     "apps/*"
   ],
   "scripts": {
-    "test": "npm run test -w @karta/core",
+    "test": "npm run test -w @karta/core && npm run test -w @karta/server",
     "typecheck": "npm run typecheck -w @karta/core && npm run typecheck -w @karta/server && npm run typecheck -w @karta/web",
     "build": "npm run build -w @karta/web",
     "dev:web": "npm run dev -w @karta/web",

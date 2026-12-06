@@ -1,0 +1,63 @@
+// Сквозная проверка сервера без сети: поток ответа Проводника (формат Workers AI), память, досье, напоминание.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs';
+import { applyEnv } from './config.js';
+import { useSql, ensureUser, updateUser, saveJourney, getUser, coachHistory } from './db.js';
+import { nodeSqlite } from './sqlite.js';
+import { useAi } from './ai.js';
+import { api } from './api.js';
+import { reminderFor } from './reminders.js';
+import { apply, emptyJourney, TEST_BLOCKS, type JourneyData, type JourneyAction } from '@karta/core';
+
+applyEnv({ DEV_AUTH: '1', WEBAPP_URL: 'https://iki.test/', COACH_MODEL: '@cf/qwen/qwen3-30b-a3b-fp8' });
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iki-'));
+useSql(nodeSqlite(path.join(dir, 't.db'), new URL('../migrations', import.meta.url).pathname));
+
+test('Проводник отвечает потоком, прячет служебное, запоминает; напоминание открывает задачу', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const c = { birthDate: '1990-05-17', lang: 'ru' as const, paid: true, today };
+  const run = (d: JourneyData, a: JourneyAction) => { const r = apply(d, a, c); if ('error' in r) throw new Error(r.error); return r.data; };
+  let d = run(emptyJourney(), { type: 'profile', profile: { situation: 2, sphere: 1, minutes: 20, days: 5, mood: 6 } });
+  for (const b of TEST_BLOCKS) for (const q of b.questions) d = run(d, { type: 'answer', q, answer: { selected: [0, 1] } });
+  d = run(run(run(d, { type: 'resultSeen' }), { type: 'goal', level: 'medium' }), { type: 'start' });
+
+  await ensureUser(5, 'ru');
+  await updateUser(5, { birth_date: '1990-05-17', coach_until: new Date(Date.now() + 86400000).toISOString(), name: 'Аня', gender: 'f', tz_offset: 0 });
+  await saveJourney(5, d);
+
+  // модель Workers AI отвечает потоком в OpenAI-формате, с размышлением и строкой памяти
+  const chunks = ['<think>подумаю</think>', 'Начни с ', 'малого. ', 'Десять минут — и первый пункт списка.', '\n<memo>работает', ' по вечерам</memo>'];
+  let seen: Record<string, unknown> = {};
+  useAi({
+    async run(model, input) {
+      seen = { model, ...input };
+      const enc = new TextEncoder();
+      return new ReadableStream({ start(ctl) { for (const t of chunks) ctl.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: t } }] })}\n\n`)); ctl.enqueue(enc.encode('data: [DONE]\n\n')); ctl.close(); } });
+    },
+  });
+  const res = await api.request('/coach', { method: 'POST', headers: { authorization: 'tma dev:5', 'content-type': 'application/json' }, body: JSON.stringify({ text: 'С чего начать?' }) });
+  const lines = (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
+  const text = lines.filter((l) => l.t).map((l) => l.t).join('');
+  assert.equal(text.trim(), 'Начни с малого. Десять минут — и первый пункт списка.');
+  assert.deepEqual(lines.at(-1), { done: true, memo: true });
+  const sys = (seen.messages as { role: string; content: string }[])[0].content;
+  assert.match(sys, /Запрещённые слова/);
+  assert.match(sys, /Аня/);
+  assert.doesNotMatch(sys, /1990/);
+  assert.match((seen.messages as { content: string }[]).at(-1)!.content, /\/no_think$/);
+  const u = (await getUser(5))!;
+  assert.match(u.coach_memo ?? '', /работает по вечерам/);
+  const hist = await coachHistory(5);
+  assert.deepEqual(hist.map((h) => h.role), ['user', 'assistant']);
+  assert.doesNotMatch(hist[1].text, /memo|think/);
+
+  // напоминание: первая задача дня и кнопка, которая открывает именно её
+  const r = reminderFor(u, today)!;
+  assert.match(r.text, /Шаг к цели «.+» на сегодня: «.+», около \d+ мин/);
+  const btn = r.kb.inline_keyboard[0][0] as { web_app?: { url: string } };
+  assert.match(btn.web_app!.url, /open=task%3Aw1/);
+  assert.match(JSON.stringify(r.kb.inline_keyboard[1]), /open=coach/);
+});

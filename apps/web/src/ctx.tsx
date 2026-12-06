@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { JourneyAction, Stage } from '@karta/core';
-import type { State } from './api';
+import type { Product, State } from './api';
 import type { Dict } from './i18n';
 
 export type MenuSection = 'root' | 'account' | 'map' | 'goal' | 'history' | 'rhythm' | 'access';
@@ -11,7 +11,9 @@ export interface AppCtx {
   setState: (s: State) => void;
   /** Действие на пути: сразу перерисовывает экран следующего шага. */
   act: (a: JourneyAction) => Promise<boolean>;
-  buy: (product: 'goal' | 'map') => Promise<boolean>;
+  buy: (product: Product) => Promise<boolean>;
+  /** Открыть Проводника; prefill — готовый вопрос в поле ввода (например, о задаче). */
+  openCoach: (prefill?: string) => void;
   /** Открыть меню или его раздел. */
   openMenu: (section?: MenuSection) => void;
   /** Начать заново после удаления аккаунта. */

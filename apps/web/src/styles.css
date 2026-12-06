@@ -114,6 +114,9 @@ button, .opt, .todo-row, [role='switch'] { touch-action: manipulation; user-sele
 .buddy.happy .r-float { animation: r-hop .55s var(--spring) 2; }
 .buddy.happy .r-glow { animation: r-flash .6s ease-out 2; }
 .buddy.happy .r-wave { animation-duration: .9s; }
+.buddy.talk .r-glow { animation-duration: .38s; }
+.buddy.talk .r-wave { animation-duration: 1.1s; }
+.buddy.talk .r-float { animation-duration: 1.2s; }
 .hero-buddy { display: grid; place-items: center; padding: 0 0 8px; }
 @keyframes r-pulse { from { opacity: .75; transform: scale(.94); } to { opacity: 1; transform: scale(1.08); } }
 @keyframes r-wave { 0% { opacity: .55; transform: scale(.85); } 100% { opacity: 0; transform: scale(1.65); } }
@@ -598,9 +601,103 @@ button.goal-head { width: 100%; text-align: left; }
 .access-line { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; font-weight: 550; }
 .access-line .ico { color: var(--mint); }
 
-.seg.hours { grid-template-columns: repeat(5, 1fr); }
+.seg.hours { grid-template-columns: repeat(3, 1fr); }
 
 .account-head { display: flex; align-items: center; gap: 12px; }
 .account-head .mt-ico { width: 34px; height: 34px; border-radius: 11px; flex: none; }
 .sheet .field { margin-top: 12px; }
 .btn.danger { background: rgba(255, 69, 58, .14); color: #ff8a80; box-shadow: inset 0 0 0 1px rgba(255, 69, 58, .45); }
+
+/* ==========  задача по касанию: зачем, как сделать, совет  ========== */
+
+.task h2 { font-size: 22px; line-height: 1.25; margin-bottom: 12px; }
+.task .kicker { color: var(--mint); }
+.task-why p { margin: 4px 0 0; color: var(--soft); }
+.task h3 { margin: 18px 0 8px; }
+.steps-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.steps-list li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 13px; border-radius: 16px; background: var(--tile);
+  box-shadow: inset 0 0 0 1px var(--stroke); font-size: 14.5px; line-height: 1.45; }
+.sn { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; font-size: 12.5px; font-weight: 700;
+  color: #03251a; background: linear-gradient(180deg, #3ae6a4, #10b77f); }
+.task-tip { display: flex; gap: 12px; align-items: flex-start; margin-top: 10px; box-shadow: inset 0 0 0 1px rgba(255, 179, 64, .22); }
+.task-tip .mt-ico { flex: none; }
+.task-tip span:last-child { font-size: 14px; color: var(--soft); }
+.task-tip b { color: #fff; }
+
+/* строка «Сегодня»: касание открывает задачу, переключатель отмечает */
+.todo-row { cursor: default; }
+button.todo-body { flex: 1; text-align: left; padding: 0; align-items: flex-start; }
+.todo-how { margin-top: 3px; font-size: 12px; font-weight: 600; color: var(--mint); }
+.todo-row.done .todo-how { opacity: .5; }
+
+/* пункты плана открываются по касанию */
+.week-items li[role='button'] { cursor: pointer; border-radius: 10px; margin: 0 -8px; padding: 6px 8px; }
+.week-items li[role='button']:active { transform: scale(.98); background: rgba(255, 255, 255, .05); }
+.week-items li .wi-text { flex: 1; }
+.week-items li .go { color: var(--faint); }
+
+/* вход к Проводнику */
+.coach-entry { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin-top: 12px; padding: 12px 14px;
+  border-radius: 18px; background: linear-gradient(135deg, rgba(62, 240, 160, .1), rgba(62, 240, 160, .03));
+  box-shadow: inset 0 0 0 1px var(--mint-line); }
+.ce-body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ce-body b { font-size: 15px; }
+.ce-body span { font-size: 12.5px; color: var(--muted); }
+.coach-entry .go { color: var(--mint); }
+
+/* ==========  Проводник: разговор  ========== */
+
+.coach { display: flex; flex-direction: column; flex: 1; min-height: 100%; }
+.coach-head { display: flex; align-items: center; gap: 12px; padding: 4px 0 12px; }
+.ch-body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.ch-body b { font-size: 17px; }
+.chat { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.bubble { max-width: 86%; padding: 10px 13px; border-radius: 18px; font-size: 15px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+  animation: rise .35s var(--ease) backwards; }
+.bubble.me { align-self: flex-end; color: #03251a; background: linear-gradient(180deg, #3ae6a4, #13c088); border-bottom-right-radius: 6px; }
+.bubble.ai { align-self: flex-start; background: var(--tile-hi); box-shadow: inset 0 0 0 1px var(--stroke); border-bottom-left-radius: 6px; }
+.ai-name { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mint); margin-bottom: 3px; }
+.dots { display: inline-flex; gap: 4px; padding: 4px 0; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--soft); animation: dot 1s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .15s; }
+.dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes dot { 0%, 100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+.chips, .suggests { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.suggest { padding: 8px 12px; border-radius: 99px; font-size: 13.5px; color: var(--mint); background: var(--mint-soft); box-shadow: inset 0 0 0 1px var(--mint-line); }
+.composer { position: sticky; bottom: 0; margin: 12px -14px -40px; padding: 10px 14px 14px;
+  background: linear-gradient(180deg, rgba(30, 28, 31, 0), rgba(30, 28, 31, .92) 28%); display: flex; flex-direction: column; gap: 8px; }
+.chat-end { height: 1px; scroll-margin-bottom: 110px; }
+.composer .pill.stop { align-self: center; display: inline-flex; align-items: center; gap: 6px; }
+.composer-row { display: flex; align-items: flex-end; gap: 8px; }
+.composer textarea { flex: 1; resize: none; min-height: 46px; max-height: 140px; padding: 12px 14px; border-radius: 22px; font: inherit; font-size: 16px; color: #fff;
+  background: rgba(0, 0, 0, .3); border: 1px solid var(--stroke); outline: none; field-sizing: content; }
+.composer textarea:focus { border-color: var(--accent-hi); }
+.round-btn { position: relative; flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; color: #03251a;
+  background: linear-gradient(180deg, #3ae6a4, #10b77f); box-shadow: 0 8px 22px rgba(16, 183, 127, .38); }
+.round-btn:disabled { background: #1c3a2e; color: rgba(255, 255, 255, .4); box-shadow: none; }
+.round-btn.rec { background: linear-gradient(180deg, #ff6b62, #e2382f); color: #fff; box-shadow: 0 8px 22px rgba(255, 69, 58, .4); }
+.round-btn.rec::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 69, 58, .55); animation: rec 1.2s ease-out infinite; }
+@keyframes rec { from { opacity: 1; transform: scale(.9); } to { opacity: 0; transform: scale(1.35); } }
+
+.coach-memory h2 { margin-top: 10px; }
+.memo-line { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 8px; font-size: 14px; }
+.memo-line .ico { color: var(--mint); margin-top: 4px; flex: none; }
+.memo-line span { flex: 1; }
+.memo-line small { color: var(--faint); flex: none; }
+
+/* продажа версии с Проводником */
+.coach-pay h2 { font-size: 24px; }
+.coach-pay .kicker { display: flex; justify-content: center; color: var(--mint); }
+.chat.sample { margin: 14px 0 6px; padding: 12px; border-radius: 20px; background: rgba(0, 0, 0, .18); box-shadow: inset 0 0 0 1px var(--stroke); flex: none; }
+.pay-items { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pay-items li { display: flex; gap: 12px; align-items: center; font-size: 14.5px; }
+.pay-items .mt-ico { width: 30px; height: 30px; border-radius: 10px; flex: none; }
+.pay-price { display: flex; align-items: baseline; justify-content: center; gap: 6px; margin-top: 14px; }
+.pay-price b { font-size: 26px; font-variant-numeric: tabular-nums; }
+.pay-price span { color: var(--muted); font-size: 13px; }
+.pc-badge.voice { background: linear-gradient(135deg, #3ae6a4, #9ff8d2); }
+
+/* вход на сайте */
+.login { justify-content: center; }
+.login h1 { font-size: 26px; }
+.tg-login { display: flex; justify-content: center; min-height: 48px; margin: 18px 0 4px; }

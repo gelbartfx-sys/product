@@ -131,3 +131,45 @@ test('подписка закончилась посреди пути — экр
   assert.ok(!('plan' in v));
   assert.ok('error' in apply(d, { type: 'check', id: 'w2s', done: true }, lapsed));
 });
+
+test('у каждой задачи есть руководство: шаги, совет, время, без служебных слов и пустых подстановок', async () => {
+  const { TASK_KINDS, WEEKS, reminderInfo } = await import('./index.js');
+  assert.equal(TASK_KINDS.length, WEEKS.ru.length);
+  TASK_KINDS.forEach((tier, i) => tier.forEach((sit, j) => assert.equal(sit.length, WEEKS.ru[i][j].length)));
+  for (const lang of ['ru', 'en'] as const) {
+    for (let situation = 0; situation < 4; situation++) {
+      const c = ctx({ paid: true, lang });
+      let d = run(emptyJourney(), { type: 'profile', profile: { situation, sphere: 0, minutes: 20, days: 5, mood: 5 } }, c);
+      for (const b of TEST_BLOCKS) for (const q of b.questions) d = run(d, { type: 'answer', q, answer: { selected: [0] } }, c);
+      d = run(run(run(d, { type: 'resultSeen' }, c), { type: 'goal', level: 'medium' }, c), { type: 'start' }, c);
+      const v = view(d, c);
+      assert.ok('plan' in v && v.plan);
+      const guides = v.plan.weeks.flatMap((w) => [w.sessionGuide, ...w.tasks.map((t) => t.guide)]);
+      assert.equal(guides.length, 12);
+      for (const g of guides) {
+        assert.ok(g.why && g.tip && g.steps.length >= 3 && g.minutes > 0);
+        assert.doesNotMatch([g.why, g.tip, ...g.steps].join(" "), /\{|матриц|аркан|карм|энерги|matrix|arcana|karm|energy/i);
+      }
+      assert.equal(v.plan.weeks[3].tasks[1].kind, 'check');
+      assert.ok(v.plan.today.every((t) => t.guide && t.week === 1));
+      const r = reminderInfo(d, c);
+      assert.ok(r?.first && r.first.text === v.plan.today[0].text && !r.missed);
+    }
+  }
+});
+
+test('Проводник: досье без чисел расчёта, служебная память скрыта, роли по очереди', async () => {
+  const { dossier, visible, memoOf, addMemo, toMessages, coachGreeting } = await import('./index.js');
+  const c = ctx({ paid: true });
+  const d = run(run(run(run(untilResult(c), { type: 'resultSeen' }, c), { type: 'goal', level: 'light' }, c), { type: 'start' }, c), { type: 'check', id: 'w1t1', done: true }, c);
+  const text = dossier({ name: 'Аня', gender: 'f', memo: '2026-12-01: работает по вечерам' }, d, c);
+  assert.match(text, /Цель: .+/);
+  assert.match(text, /работает по вечерам/);
+  assert.doesNotMatch(text, /матриц|аркан|карм|энерги|2000-01-01/i);
+  assert.equal(visible('Привет! Начни с малого.<me'), 'Привет! Начни с малого.');
+  assert.equal(visible('<think>план</think> Ответ <memo>устаёт к вечеру</memo>'), 'Ответ ');
+  assert.equal(memoOf('Ответ\n<memo>устаёт к вечеру</memo>'), 'устаёт к вечеру');
+  assert.equal(addMemo('x'.repeat(1490), 'новое', '2026-12-02').startsWith('2026-12-02'), true);
+  assert.deepEqual(toMessages([{ role: 'assistant', text: 'Привет' }, { role: 'user', text: 'а' }], 'б').map((m) => m.role), ['user']);
+  assert.match(coachGreeting(view(d, c), 'ru', 'Аня'), /Аня.+цели/);
+});

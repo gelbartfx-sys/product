@@ -1,15 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   DAYS, MINUTES, PROFILE_TEXT, questions, sessionsFor,
-  type Answer, type JourneyView, type Level, type Load, type PlanWeek, type Profile,
+  type Answer, type Guide, type JourneyView, type Level, type Load, type PlanWeek, type Profile,
 } from '@karta/core';
-import { api } from '../api';
+import { api, type Product } from '../api';
 import { useApp, scrollTop } from '../ctx';
 import { Choice, Count, Icon, ListenButton, Ring, Scale, Sheet, Spinner, StepBar, Toggle, st } from '../components';
 import { Bars, Facts, Heat, Level3, Meter, Metric, Week7, WeekStrip } from '../viz';
 import { DEMO, haptic, tg } from '../tg';
 import { demoCreator } from '../demo';
 import { Buddy } from '../buddy';
+import { takeLink } from '../deeplink';
 
 /*
  * «Мой путь» — один экран, который показывает текущий шаг:
@@ -484,10 +485,10 @@ export function ResultStep() {
 /* ---------- 4. Направление и оплата: бесплатно — кто ты, платно — цель и путь к ней ---------- */
 
 /** Выбор оплаты: одна цель разово или подписка на все следующие цели. */
-export function PlanChoice({ i0 = 0, only }: { i0?: number; only?: 'map' }) {
+export function PlanChoice({ i0 = 0, only }: { i0?: number; only?: 'map' | 'upgrade' }) {
   const { t, state, buy } = useApp();
   const pw = t.paywall;
-  const [pick, setPick] = useState<'goal' | 'map'>('map');
+  const [pick, setPick] = useState<Product>(only === 'upgrade' && state.user.paid ? 'coach' : 'map');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const onBuy = async () => {
@@ -498,10 +499,12 @@ export function PlanChoice({ i0 = 0, only }: { i0?: number; only?: 'map' }) {
     setBusy(false);
     if (!ok) setMsg(pw.failed);
   };
+  // only='map' — цикл уже оплачен разово: предлагаем продолжение без перерыва; 'upgrade' — уже есть подписка
   const opts = [
     { id: 'goal' as const, c: pw.goal, price: state.priceGoal },
     { id: 'map' as const, c: pw.sub, price: state.price },
-  ].filter((o) => !only || o.id === only);
+    { id: 'coach' as const, c: pw.coach, price: state.priceCoach },
+  ].filter((o) => !only || (only === 'map' ? o.id !== 'goal' : o.id === 'coach' || (o.id === 'map' && !state.user.paid)));
   return (
     <div className="plans">
       {opts.map((o, n) => (
@@ -510,12 +513,13 @@ export function PlanChoice({ i0 = 0, only }: { i0?: number; only?: 'map' }) {
             <span className="pc-radio" aria-hidden />
             <b>{o.c.title}</b>
             {o.id === 'map' && <span className="pc-badge">{pw.sub.badge}</span>}
+            {o.id === 'coach' && <span className="pc-badge voice">{pw.coach.badge}</span>}
             <span className="pc-price"><Count value={o.price} /> ⭐ <small>{o.c.price}</small></span>
           </span>
           <span className="pc-text">{o.c.text}</span>
         </button>
       ))}
-      <button className="btn primary emerald wide tile-in" style={st(i0 + 2)} disabled={busy} onClick={onBuy}>{pw.buy[pick]}</button>
+      <button className="btn primary emerald wide tile-in" style={st(i0 + opts.length)} disabled={busy} onClick={onBuy}>{pw.buy[pick]}</button>
       {DEMO && !msg && <p className="note center">{pw.demo}</p>}
       {msg && <p className="note center err">{msg}</p>}
     </div>
@@ -672,8 +676,9 @@ export function GoalStep({ onDone }: { onDone?: () => void }) {
 
 /* ---------- 6. План: компактно, неделя раскрывается по касанию ---------- */
 
-export function Weeks({ weeks, current }: { weeks: PlanWeek[]; current?: number }) {
+export function Weeks({ weeks, current, onOpen }: { weeks: PlanWeek[]; current?: number; onOpen?: (id: string) => void }) {
   const { t } = useApp();
+  const item = (id: string) => (onOpen ? { role: 'button', tabIndex: 0, onClick: () => { haptic(); onOpen(id); } } : {});
   const [open, setOpen] = useState<number | null>(current ?? null);
   return (
     <div className="weeks">
@@ -693,8 +698,8 @@ export function Weeks({ weeks, current }: { weeks: PlanWeek[]; current?: number 
             </button>
             {open === w.n && (
               <ul className="week-items">
-                <li className={w.sessionsDone >= w.sessions ? 'done' : ''}><Icon name="flame" size={14} />{w.session} · {t.plan.sessions(w.sessions)}{current ? ` · ${w.sessionsDone}/${w.sessions}` : ''}</li>
-                {w.tasks.map((x) => <li key={x.id} className={x.done ? 'done' : ''}><Icon name={x.done ? 'check' : 'spark'} size={14} />{x.text}</li>)}
+                <li className={w.sessionsDone >= w.sessions ? 'done' : ''} {...item(`w${w.n}s`)}><Icon name="flame" size={14} /><span className="wi-text">{w.session} · {t.task.min(w.sessionGuide.minutes)} · {t.plan.sessions(w.sessions)}{current ? ` · ${w.sessionsDone}/${w.sessions}` : ''}</span>{onOpen && <span className="go">›</span>}</li>
+                {w.tasks.map((x) => <li key={x.id} className={x.done ? 'done' : ''} {...item(x.id)}><Icon name={x.done ? 'check' : 'spark'} size={14} /><span className="wi-text">{x.text}</span>{onOpen && <span className="go">›</span>}</li>)}
               </ul>
             )}
           </div>
@@ -717,7 +722,11 @@ export function PlanStep() {
   const v = state.journey as WithPreview;
   const [busy, setBusy] = useState(false);
   const [other, setOther] = useState(false);
+  const [peek, setPeek] = useState<string | null>(null);
   if (other) return <GoalStep onDone={() => { setOther(false); scrollTop(); }} />;
+  // до старта можно заглянуть в любую задачу: как её делать — видно заранее
+  const peeked = peek && v.preview ? findTask(v.preview, peek) : null;
+  if (peeked) return <Sheet title="" onClose={() => setPeek(null)}><TaskView item={peeked} goal={v.goal!.text} /></Sheet>;
   const tot = v.preview ? weekTotals(v.preview, v.profile!.minutes) : null;
   return (
     <div className="screen">
@@ -738,8 +747,58 @@ export function PlanStep() {
       )}
       <h3 className="rise" style={st(5)}>{t.plan.title}</h3>
       <p className="note rise" style={st(5)}>{t.plan.lead}</p>
-      {v.preview && <Weeks weeks={v.preview} />}
+      {v.preview && <Weeks weeks={v.preview} onOpen={setPeek} />}
       <button className="btn primary wide tile-in" style={st(7)} disabled={busy} onClick={async () => { haptic('success'); setBusy(true); await act({ type: 'start' }); setBusy(false); }}>{t.plan.start}</button>
+    </div>
+  );
+}
+
+/* ---------- задача по касанию: зачем, как сделать по шагам, совет, Проводник ---------- */
+
+interface Openable { id: string; text: string; done: boolean; guide: Guide; session: boolean; week: number }
+
+/** Найти задачу плана по id: занятие недели (w2s) или разовую задачу (w2t1). */
+export function findTask(weeks: PlanWeek[], id: string): Openable | null {
+  for (const w of weeks) {
+    if (id === `w${w.n}s`) return { id, text: w.session, done: w.sessionsDone >= w.sessions, guide: w.sessionGuide, session: true, week: w.n };
+    const x = w.tasks.find((k) => k.id === id);
+    if (x) return { id, text: x.text, done: x.done, guide: x.guide, session: false, week: w.n };
+  }
+  return null;
+}
+
+export function TaskView({ item, goal, onCheck }: { item: Openable; goal: string; onCheck?: () => void }) {
+  const { t, state, openCoach } = useApp();
+  const k = t.task;
+  const g = item.guide;
+  return (
+    <div className="task">
+      <span className="kicker rise" style={st(0)}>
+        <Icon name={item.session ? 'flame' : 'spark'} size={14} />{item.session ? k.session : k.task} · {k.week(item.week)} · {k.min(g.minutes)}
+      </span>
+      <h2 className="rise" style={st(0)}>{item.text}</h2>
+      <section className="tile task-why tile-in" style={st(1)}>
+        <span className="m-label">{k.why}</span>
+        <p>{g.why} {k.toGoal(goal)}</p>
+      </section>
+      <h3 className="rise" style={st(2)}>{k.how}</h3>
+      <ol className="steps-list">
+        {g.steps.map((x, n) => <li key={n} className="rise" style={st(3 + n)}><span className="sn">{n + 1}</span><span>{x}</span></li>)}
+      </ol>
+      <section className="tile task-tip tile-in" style={st(7)}>
+        <span className="mt-ico amber"><Icon name="sun" size={15} /></span>
+        <span><b>{k.tip}.</b> {g.tip}</span>
+      </section>
+      {onCheck && (
+        <button className={item.done ? 'btn ghost wide tile-in' : 'btn primary emerald wide tile-in'} style={st(8)} onClick={onCheck}>
+          {item.done ? k.undo : k.done}
+        </button>
+      )}
+      <button className="coach-entry tile-in" style={st(9)} onClick={() => { haptic(); openCoach(k.askText(item.text)); }}>
+        <Buddy size={34} />
+        <span className="ce-body"><b>{state.user.coach ? k.ask : t.coach.entry}</b><span>{state.user.coach ? t.coach.entrySub : k.askTeaser}</span></span>
+        <span className="go">›</span>
+      </button>
     </div>
   );
 }
@@ -769,12 +828,12 @@ function WeekCheck({ week }: { week: number }) {
 
 type Detail = 'progress' | 'streak' | 'sessions' | 'tasks' | 'mood' | 'plan' | 'map';
 
-function TrackDetail({ kind, v }: { kind: Detail; v: WithPlan }) {
+function TrackDetail({ kind, v, onOpen }: { kind: Detail; v: WithPlan; onOpen: (id: string) => void }) {
   const { t } = useApp();
   const p = v.plan;
   const d = t.track.d;
   const wl = p.weeks.map((w) => t.track.weekShort(w.n));
-  if (kind === 'plan') return <Weeks weeks={p.weeks} current={p.week} />;
+  if (kind === 'plan') return <Weeks weeks={p.weeks} current={p.week} onOpen={onOpen} />;
   if (kind === 'map') return <MapView v={v} i0={1} />;
   if (kind === 'progress') {
     return (
@@ -884,19 +943,40 @@ function Legend() {
 }
 
 export function TrackStep() {
-  const { t, state, act, notify } = useApp();
+  const { t, state, act, notify, openCoach } = useApp();
   const v = state.journey as WithPlan;
   const p = v.plan;
   const [detail, setDetail] = useState<Detail | null>(null);
+  // кнопка «Открыть задачу» в напоминании бота ведёт сразу сюда
+  const [taskId, setTaskId] = useState<string | null>(() => takeLink('task:'));
   const tr = t.track;
   const titles: Record<Detail, string> = {
     progress: tr.progress, streak: tr.streak, sessions: tr.sessions, tasks: tr.tasks, mood: tr.mood, plan: tr.myPlan, map: t.result.title,
   };
-  if (detail) return <Sheet title={titles[detail]} onClose={() => setDetail(null)}><TrackDetail kind={detail} v={v} /></Sheet>;
-
-  const allDone = p.today.length > 0 && p.today.every((x) => x.done);
   const sessionsTotal = p.weeks.reduce((a, w) => a + w.sessions, 0);
   const tasksTotal = p.weeks.reduce((a, w) => a + w.tasks.length, 0);
+  const check = async (x: { id: string; done: boolean; kind: 'session' | 'task' }) => {
+    haptic(x.done ? 'light' : 'success');
+    const ok = await act({ type: 'check', id: x.id, done: !x.done });
+    // показываем, куда засчитан шаг: занятия и задачи считаются отдельно
+    if (ok && !x.done) notify(x.kind === 'session' ? tr.counted('session', p.sessionsDone + 1, sessionsTotal) : tr.counted('task', p.tasksDone + 1, tasksTotal));
+    return ok;
+  };
+
+  const task = taskId ? findTask(p.weeks, taskId) : null;
+  if (task) {
+    // отметить можно то, что стоит на сегодня; остальное — посмотреть, как делать
+    const today = p.today.find((x) => x.id === task.id);
+    const item = today ? { ...task, done: today.done } : task;
+    return (
+      <Sheet title="" onClose={() => setTaskId(null)}>
+        <TaskView item={item} goal={p.goal} onCheck={today ? async () => { if (await check(today)) setTaskId(null); } : undefined} />
+      </Sheet>
+    );
+  }
+  if (detail) return <Sheet title={titles[detail]} onClose={() => setDetail(null)}><TrackDetail kind={detail} v={v} onOpen={(id) => { setDetail(null); setTaskId(id); }} /></Sheet>;
+
+  const allDone = p.today.length > 0 && p.today.every((x) => x.done);
   const fills = p.weeks.map((w) => (w.sessionsDone + w.tasks.filter((x) => x.done).length) / Math.max(1, w.sessions + w.tasks.length));
   const open = (k: Detail) => () => setDetail(k);
   return (
@@ -916,22 +996,22 @@ export function TrackStep() {
         <div className="list-head"><span>{tr.today}</span><span className="muted">{tr.todayDone(p.today.filter((x) => x.done).length, p.today.length)}</span></div>
         {p.today.length === 0 && <p className="note">{tr.rest}</p>}
         {p.today.map((x, n) => (
-          <div key={x.id} className={x.done ? 'todo-row done rise' : 'todo-row rise'} style={st(n + 3)}
-            onClick={async () => {
-              haptic(x.done ? 'light' : 'success');
-              const ok = await act({ type: 'check', id: x.id, done: !x.done });
-              // показываем, куда засчитан шаг: занятия и задачи считаются отдельно
-              if (ok && !x.done) notify(x.kind === 'session' ? tr.counted('session', p.sessionsDone + 1, sessionsTotal) : tr.counted('task', p.tasksDone + 1, tasksTotal));
-            }}>
-            <span className="todo-body">
-              <span className="todo-kind">{x.kind === 'session' ? tr.session : tr.task}</span>
+          <div key={x.id} className={x.done ? 'todo-row done rise' : 'todo-row rise'} style={st(n + 3)}>
+            <button className="todo-body" onClick={() => { haptic(); setTaskId(x.id); }}>
+              <span className="todo-kind">{x.kind === 'session' ? tr.session : tr.task} · {t.task.min(x.guide.minutes)}</span>
               <span className="todo-text">{x.text}</span>
-            </span>
-            <Toggle on={x.done} label={x.text} onChange={() => undefined} />
+              <span className="todo-how">{t.task.open} ›</span>
+            </button>
+            <Toggle on={x.done} label={x.text} onChange={() => void check(x)} />
           </div>
         ))}
         {allDone && <p className="note center">{tr.allDone}</p>}
       </section>
+      <button className="coach-entry tile-in" style={st(4)} onClick={() => { haptic(); openCoach(); }}>
+        <Buddy size={38} />
+        <span className="ce-body"><b>{t.coach.entry}</b><span>{state.user.coach ? t.coach.entrySub : t.coach.pay.title}</span></span>
+        <span className="go">›</span>
+      </button>
       <div className="metrics">
         <Metric i={4} icon="flame" tone="amber" label={tr.streak} value={<Count value={p.streak} />} sub={tr.streakSub(p.streak)} onOpen={open('streak')}>
           <Week7 days={p.daysDone} />

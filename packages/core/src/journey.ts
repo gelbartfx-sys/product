@@ -2,7 +2,8 @@ import { calcMatrix, type PointKey } from './matrix.js';
 import { questions, validateAnswer, QUESTION_RULES, type Answer, type Lang } from './ikigai.js';
 import { streak } from './actionMap.js';
 import {
-  DAYS, DIRECTION, GOALS, INSIGHT, MINUTES, TEST_BLOCKS, WEEKS, growthText, strengthText, type TestBlockId,
+  DAYS, DIRECTION, GOALS, INSIGHT, MINUTES, TASK_KINDS, TEST_BLOCKS, WEEKS, growthText, guideFor, strengthText,
+  type Guide, type TaskKind, type TestBlockId,
 } from './journeyText.js';
 
 /**
@@ -190,19 +191,26 @@ function sessionDays(n: number) {
   return Array.from({ length: n }, (_, i) => Math.floor((i * 7) / n));
 }
 
+export interface PlanTask { id: string; text: string; done: boolean; kind: TaskKind; guide: Guide }
+
 export interface PlanWeek {
   n: number;
   focus: string;
   session: string;
+  sessionGuide: Guide;
   sessions: number;
   sessionsDone: number;
-  tasks: { id: string; text: string; done: boolean }[];
+  tasks: PlanTask[];
 }
 
-function planWeeks(d: JourneyData, plan: Plan, lang: Lang): PlanWeek[] {
+function planWeeks(d: JourneyData, plan: Plan, lang: Lang, strength: string): PlanWeek[] {
   const p = d.profile!;
-  const set = WEEKS[lang][plan.tier ?? 0] ?? WEEKS[lang][0];
-  const tpl = set[plan.situation ?? p.situation] ?? set[0];
+  const tier = plan.tier ?? 0;
+  const sit = plan.situation ?? p.situation;
+  const set = WEEKS[lang][tier] ?? WEEKS[lang][0];
+  const tpl = set[sit] ?? set[0];
+  const kinds = (TASK_KINDS[tier] ?? TASK_KINDS[0])[sit] ?? TASK_KINDS[0][0];
+  const vars = { strength: lower(strength), criterion: lower(plan.criterion), minutes: p.minutes };
   const done = new Set(d.checks.map((c) => c.id));
   // последняя задача цикла — проверить критерий именно этой цели: план завершает цель, а не просто четыре недели
   const finish = lang === 'ru' ? `Проверить критерий: ${lower(plan.criterion)}` : `Check the criterion: ${lower(plan.criterion)}`;
@@ -213,8 +221,12 @@ function planWeeks(d: JourneyData, plan: Plan, lang: Lang): PlanWeek[] {
     const sessionsDone = Math.min(sessions, d.checks.filter((c) => c.id === `w${n}s`).length);
     return {
       n, focus, sessions, sessionsDone,
-      session: `${session} · ${p.minutes} ${lang === 'ru' ? 'мин' : 'min'}`,
-      tasks: [t1, t2].map((text, j) => ({ id: `w${n}t${j + 1}`, text, done: done.has(`w${n}t${j + 1}`) })),
+      session, // время занятия — в руководстве (sessionGuide.minutes), экран и бот добавляют его сами
+      sessionGuide: guideFor('session', lang, { ...vars, session: lower(session) }),
+      tasks: [t1, t2].map((text, j) => {
+        const kind: TaskKind = n === 4 && j === 1 ? 'check' : kinds[i]?.[j] ?? 'plan';
+        return { id: `w${n}t${j + 1}`, text, done: done.has(`w${n}t${j + 1}`), kind, guide: guideFor(kind, lang, { ...vars, session: '' }) };
+      }),
     };
   });
 }
@@ -225,7 +237,7 @@ function progressOf(weeks: PlanWeek[]) {
   return { total, done, pct: total ? Math.round((done / total) * 100) : 0 };
 }
 
-export interface TodayItem { id: string; text: string; kind: 'session' | 'task'; done: boolean }
+export interface TodayItem { id: string; text: string; kind: 'session' | 'task'; done: boolean; guide: Guide; week: number }
 
 function todayItems(d: JourneyData, plan: Plan, weeks: PlanWeek[], today: string): TodayItem[] {
   const day = dayIndex(plan.startDate, today);
@@ -235,11 +247,11 @@ function todayItems(d: JourneyData, plan: Plan, weeks: PlanWeek[], today: string
   const doneToday = new Set(d.checks.filter((c) => c.date === today).map((c) => c.id));
   // регулярное занятие — в свои дни недели, пока недельная норма не набрана (или уже отмечено сегодня)
   if (doneToday.has(`w${wn}s`) || (sessionDays(w.sessions).includes(day % 7) && w.sessionsDone < w.sessions)) {
-    out.push({ id: `w${wn}s`, text: w.session, kind: 'session', done: doneToday.has(`w${wn}s`) });
+    out.push({ id: `w${wn}s`, text: w.session, kind: 'session', done: doneToday.has(`w${wn}s`), guide: w.sessionGuide, week: wn });
   }
   // разовые задачи: незакрытые этой и прошлых недель, не больше двух — посильно в любой ритм
-  const pending = weeks.slice(0, wn).flatMap((x) => x.tasks).filter((t) => !t.done || doneToday.has(t.id));
-  for (const t of pending.slice(0, 2)) out.push({ id: t.id, text: t.text, kind: 'task', done: doneToday.has(t.id) });
+  const pending = weeks.slice(0, wn).flatMap((x) => x.tasks.map((t) => ({ ...t, week: x.n }))).filter((t) => !t.done || doneToday.has(t.id));
+  for (const t of pending.slice(0, 2)) out.push({ id: t.id, text: t.text, kind: 'task', done: doneToday.has(t.id), guide: t.guide, week: t.week });
   return out;
 }
 
@@ -282,7 +294,7 @@ export function view(d: JourneyData, c: Ctx) {
   if (!paid) {
     // доступ кончился посреди цикла: отдаём только итог по цели, без плана — для экрана продления
     if (!d.plan) return withResult;
-    const weeks = planWeeks(d, d.plan, lang);
+    const weeks = planWeeks(d, d.plan, lang, strengths[0].title);
     return {
       ...withResult,
       frozen: { goal: d.plan.goal, criterion: d.plan.criterion, progress: progressOf(weeks).pct, day: Math.min(CYCLE_DAYS, dayIndex(d.plan.startDate, c.today) + 1) },
@@ -293,13 +305,13 @@ export function view(d: JourneyData, c: Ctx) {
   if (!d.plan) {
     // план показываем заранее: человек видит, во что превратится выбранная цель
     const preview = d.goal
-      ? planWeeks(d, { level: d.goal.level, goal: d.goal.text, criterion: d.goal.criterion, startDate: c.today, loads: [0, 0, 0, 0], situation: d.profile.situation, tier: tierOf(d) }, lang)
+      ? planWeeks(d, { level: d.goal.level, goal: d.goal.text, criterion: d.goal.criterion, startDate: c.today, loads: [0, 0, 0, 0], situation: d.profile.situation, tier: tierOf(d) }, lang, strengths[0].title)
       : undefined;
     return { ...withResult, goals, goal: d.goal ?? null, preview };
   }
 
   const plan = d.plan;
-  const weeks = planWeeks(d, plan, lang);
+  const weeks = planWeeks(d, plan, lang, strengths[0].title);
   const prog = progressOf(weeks);
   const day = Math.min(CYCLE_DAYS, dayIndex(plan.startDate, c.today) + 1);
   const week = Math.min(4, Math.floor((day - 1) / 7) + 1);
@@ -429,7 +441,7 @@ export function apply(prev: JourneyData, a: JourneyAction, c: Ctx): { data: Jour
     case 'review': {
       if (s !== 'review' || !d.plan || !d.profile) return { error: 'wrong_stage' };
       if (!int(a.mood, 1, 10) || !['yes', 'partly', 'no'].includes(a.achieved)) return { error: 'bad_review' };
-      const weeks = planWeeks(d, d.plan, c.lang);
+      const weeks = planWeeks(d, d.plan, c.lang, ''); // нужен только процент — тексты руководств не важны
       d.history.push({
         goal: d.plan.goal, criterion: d.plan.criterion, level: d.plan.level,
         startDate: d.plan.startDate, endDate: c.today, progress: progressOf(weeks).pct,
@@ -447,8 +459,24 @@ export function apply(prev: JourneyData, a: JourneyAction, c: Ctx): { data: Jour
 }
 
 /** Для напоминаний бота: сколько шагов на сегодня и какая цель. */
+/**
+ * Что сказать в напоминании: первая незакрытая задача на сегодня (её и откроет кнопка),
+ * недельная отметка, итог цикла, и был ли вчера пропуск — чтобы мягко позвать вернуться.
+ */
 export function reminderInfo(d: JourneyData, c: Ctx) {
   const v = view(d, c);
   if (!('plan' in v) || !v.plan) return null;
-  return { goal: v.plan.goal, steps: v.plan.today.filter((t) => !t.done).length, weekDue: v.plan.weekDue, stage: v.stage };
+  const open = v.plan.today.filter((t) => !t.done);
+  const yesterday = new Date(Date.parse(c.today + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+  return {
+    goal: v.plan.goal,
+    steps: open.length,
+    first: open[0] ? { id: open[0].id, text: open[0].text, minutes: open[0].guide.minutes } : null,
+    weekDue: v.plan.weekDue,
+    stage: v.stage,
+    day: v.plan.day,
+    streak: v.plan.streak,
+    progress: v.plan.progress,
+    missed: v.plan.day >= 2 && !d.checks.some((x) => x.date === yesterday),
+  };
 }

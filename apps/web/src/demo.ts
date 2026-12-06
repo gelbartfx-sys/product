@@ -2,9 +2,13 @@
  * Демо без сервера: тот же путь (ядро journey.ts), но данные лежат в браузере.
  * Нужно, чтобы потрогать приложение по ссылке без бота. Оплата проходит сразу.
  * Режим «Создатель» открывает сопровождение без оплаты.
+ * Проводник в демо отвечает через Claude (возможность артефакта «sample») с тем же досье и правилами, что на сервере.
  */
-import { apply, emptyJourney, parseBirthDate, view, type JourneyAction, type JourneyData, type Lang } from '@karta/core';
-import type { Account, AccountInput, State } from './api';
+import {
+  COACH_RULES, addMemo, apply, dossier, emptyJourney, memoOf, parseBirthDate, toMessages, view, visible,
+  type JourneyAction, type JourneyData, type Lang,
+} from '@karta/core';
+import type { Account, AccountInput, CoachMessage, Product, State } from './api';
 
 interface Db {
   lang: Lang;
@@ -15,11 +19,15 @@ interface Db {
   account: Account;
   creator: boolean;
   journey: JourneyData;
+  coach: boolean;          // версия с Проводником
+  coachLog: CoachMessage[];
+  coachMemo: string | null;
 }
 
 const KEY = 'karta-demo-v2';
 const fresh = (): Db => ({ lang: 'ru', birthDate: null, paid: false, passes: 0, remindHour: 9, creator: true,
-  account: { tgName: null, tgUsername: null, name: null, gender: null, city: null, email: null, phone: null, contactsConsent: false, news: false }, journey: emptyJourney() });
+  account: { tgName: null, tgUsername: null, name: null, gender: null, city: null, email: null, phone: null, contactsConsent: false, news: false }, journey: emptyJourney(),
+  coach: false, coachLog: [], coachMemo: null });
 
 function load(): Db {
   try {
@@ -43,15 +51,21 @@ const today = () => {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
-const paid = () => D().paid || D().creator;
+const coachOn = () => D().coach || D().creator;
+const paid = () => D().paid || coachOn();
 const ctx = () => ({ birthDate: D().birthDate, lang: D().lang, paid: paid(), passes: D().passes, today: today() });
 const wait = <T>(v: T, ms = 60) => new Promise<T>((r) => setTimeout(() => r(v), ms));
 
 function state(): State {
   return {
-    user: { lang: D().lang, birthDate: D().birthDate, consent: !!D().birthDate, paid: paid(), subUntil: paid() ? subUntil() : null, passes: D().passes, remindHour: D().remindHour, account: D().account },
+    user: {
+      lang: D().lang, birthDate: D().birthDate, consent: !!D().birthDate, paid: paid(), subUntil: paid() ? subUntil() : null, passes: D().passes, remindHour: D().remindHour, account: D().account,
+      coach: coachOn(), coachUntil: coachOn() ? subUntil() : null,
+    },
     price: 290,
     priceGoal: 390,
+    priceCoach: 590,
+    caps: { chat: true, voice: false, listen: false },
     journey: view(D().journey, ctx()),
   };
 }
@@ -102,9 +116,10 @@ export const demoApi = {
     return wait(state(), 40);
   },
   // в демо оплата проходит сразу: ссылка-маркер вместо счёта Telegram
-  invoice: (product: 'goal' | 'map') => {
+  invoice: (product: Product) => {
     const plan = D().journey.plan;
-    if (product === 'map') D().paid = true;
+    if (product === 'coach') D().coach = true;
+    else if (product === 'map') D().paid = true;
     // как на сервере: на паузе посреди цикла разовая оплата продолжает его
     else if (plan && !plan.pass && !paid()) plan.pass = true;
     else D().passes += 1;
@@ -124,4 +139,59 @@ export const demoApi = {
   },
   deleteAccount: async () => { demoReset(); return wait({ ok: true }, 120); },
   event: () => Promise.resolve(undefined),
+  coach: () => wait({ messages: D().coachLog, memo: D().coachMemo, used: 0, limit: 30 }),
+  coachSend,
+  coachClear: async () => { D().coachLog = []; D().coachMemo = null; save(); return { ok: true }; },
+  tts: async () => null,
+  stt: async () => '',
+  config: async () => ({ botUsername: null }),
 };
+
+interface Sample {
+  (input: { role: 'user' | 'assistant'; content: string }[], o?: { onText?: (u: { text: string }) => void }): Promise<{ text: string }>;
+}
+let samplePromise: Promise<Sample | null> | null = null;
+function getSample(): Promise<Sample | null> {
+  const c = (window as unknown as { claude?: { use?: (n: string) => Promise<unknown> } }).claude;
+  if (!c?.use) return Promise.resolve(null);
+  return (samplePromise ??= c.use('sample').then((x) => (x as Sample) ?? null, () => null));
+}
+
+/** Ответ Проводника в демо: та же инструкция и досье, что на сервере; текст приходит по мере появления. */
+async function coachSend(text: string, onText: (delta: string) => void): Promise<{ memo: boolean }> {
+  const d = D();
+  const c = ctx();
+  const person = { name: d.account.name || d.account.tgName, gender: d.account.gender, memo: d.coachMemo };
+  const intro = d.lang === 'ru' ? 'Хорошо, я на связи.' : 'Got it, I\'m here.';
+  const msgs = [
+    { role: 'user' as const, content: `${COACH_RULES[d.lang]}\n\n${dossier(person, d.journey, c)}` },
+    { role: 'assistant' as const, content: intro },
+    ...toMessages(d.coachLog.slice(-16), text),
+  ];
+  let sent = 0;
+  let all = '';
+  const emit = (whole: string) => {
+    all = whole;
+    const vis = visible(whole);
+    if (vis.length > sent) { onText(vis.slice(sent)); sent = vis.length; }
+  };
+  const sample = await getSample();
+  if (sample) {
+    const r = await sample(msgs, { onText: ({ text: whole }) => emit(whole) });
+    emit(r.text);
+  } else {
+    // без Claude (локальная демо-сборка) — короткий ответ по досье, печатается по словам
+    const task = (view(d.journey, c) as { plan?: { today: { text: string; done: boolean }[] } }).plan?.today.find((x) => !x.done)?.text;
+    const reply = d.lang === 'ru'
+      ? `Давай начнём с малого${task ? `: «${task}»` : ''}. Поставь таймер на десять минут и сделай самый первый шаг, не оценивая результат. Что тебе мешает начать прямо сейчас?`
+      : `Let's start small${task ? `: "${task}"` : ''}. Set a ten-minute timer and take the very first step without judging the result. What stops you from starting right now?`;
+    for (const w of reply.split(/(?<= )/)) { await wait(null, 35); emit(all + w); }
+  }
+  const reply = visible(all).trim();
+  if (!reply) throw new DemoError(502, { error: 'coach_failed' });
+  const memo = memoOf(all);
+  d.coachLog = [...d.coachLog, { role: 'user' as const, text }, { role: 'assistant' as const, text: reply }].slice(-60);
+  if (memo) d.coachMemo = addMemo(d.coachMemo, memo, c.today);
+  save();
+  return { memo: !!memo };
+}

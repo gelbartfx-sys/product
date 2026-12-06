@@ -325,3 +325,226 @@ export const WEEKS: Record<Lang, Week[][][]> = {
   ],
 };
 
+
+/* ---------- как выполнить задачу: руководство, которое открывается по касанию ---------- */
+
+export type TaskKind =
+  | 'list' | 'choose' | 'record' | 'ask' | 'find' | 'talk' | 'show'
+  | 'compare' | 'make' | 'plan' | 'time' | 'outreach' | 'learn' | 'check';
+
+/**
+ * Вид каждой задачи плана — по тем же индексам, что WEEKS: [ступень][ситуация][неделя] → [задача 1, задача 2].
+ * Вторая задача 4-й недели всегда «проверить критерий цели».
+ */
+export const TASK_KINDS: [TaskKind, TaskKind][][][] = [
+  [
+    [['list', 'choose'], ['record', 'ask'], ['compare', 'find'], ['show', 'check']],
+    [['record', 'list'], ['find', 'talk'], ['choose', 'talk'], ['show', 'check']],
+    [['record', 'choose'], ['plan', 'find'], ['ask', 'make'], ['compare', 'check']],
+    [['learn', 'list'], ['find', 'talk'], ['choose', 'show'], ['ask', 'check']],
+  ],
+  [
+    [['choose', 'learn'], ['make', 'show'], ['ask', 'make'], ['compare', 'check']],
+    [['time', 'time'], ['plan', 'show'], ['outreach', 'talk'], ['plan', 'check']],
+    [['time', 'choose'], ['time', 'record'], ['outreach', 'ask'], ['compare', 'check']],
+    [['learn', 'find'], ['find', 'talk'], ['show', 'outreach'], ['plan', 'check']],
+  ],
+];
+
+export interface Guide { why: string; steps: string[]; tip: string; minutes: number }
+type GuideTpl = Omit<Guide, 'minutes'> & { minutes: number | null };
+
+/** Подстановки: {strength} — главная сильная сторона, {criterion} — критерий цели, {session} — занятие недели. */
+export const GUIDES: Record<Lang, Record<TaskKind | 'session', GuideTpl>> = {
+  ru: {
+    session: {
+      why: 'Регулярное занятие — основа цели: небольшими шагами, но каждый раз.',
+      steps: ['Первые 2 минуты реши, что именно сделаешь сегодня.', 'Основное время: {session}.', 'Последние 2 минуты запиши одну мысль: что получилось и что прибавило сил.'],
+      tip: 'Нет сил на всё занятие — сделай хотя бы 5 минут. Серия важнее объёма.',
+      minutes: null,
+    },
+    list: {
+      why: 'Сначала нужен широкий выбор: из длинного списка легче найти своё, чем угадать с первого раза.',
+      steps: ['Поставь таймер на 15 минут и пиши всё подряд, не оценивая. Сейчас важно количество.', 'Застрял — вспомни, за что тебя благодарили, что делаешь без усилий, чем занимался бы бесплатно.', 'Добавь пару смелых вариантов, которые кажутся «не для тебя».', 'В конце отметь 2–3 пункта, от которых появляется интерес.'],
+      tip: 'Держи в голове свою силу — {strength} — и спрашивай себя, где она пригодилась бы.',
+      minutes: 15,
+    },
+    choose: {
+      why: 'Выбор превращает идеи в действие: пока всё открыто, сил хватает только на раздумья.',
+      steps: ['Перечитай варианты и вычеркни те, что не тянут совсем.', 'Оставшиеся проверь двумя вопросами: интересно ли мне это и можно ли попробовать за неделю.', 'Выбери то, где оба ответа «да». Колеблешься между двумя — бери то, что проще начать.', 'Запиши выбор одной фразой и почему именно он.'],
+      tip: 'Выбор не навсегда: это проба на ближайшие недели, поменять её можно на недельной отметке.',
+      minutes: 10,
+    },
+    record: {
+      why: 'Записанное наблюдение — это факт, на который можно опереться, а не смутное ощущение.',
+      steps: ['Открой заметки и пройдись по последним дням по порядку.', 'Пиши коротко и конкретно: что делал и что было после — прилив сил или усталость.', 'Ищи повторения: то, что встречается дважды и чаще, — сигнал.', 'Закончи одной фразой: «Главное, что я вижу: …».'],
+      tip: 'Записывай сразу, пока свежо: через день детали стираются.',
+      minutes: 10,
+    },
+    ask: {
+      why: 'Взгляд со стороны показывает то, чего не видно изнутри: и сильные стороны, и слепые зоны.',
+      steps: ['Выбери человека, который видел тебя в деле и скажет честно.', 'Задай конкретный вопрос, а не «как тебе?»: «Что у меня получилось лучше всего? Что стоит улучшить в первую очередь?»', 'Слушай и записывай, не спорь и не оправдывайся: сейчас ты собираешь сведения.', 'Поблагодари и выпиши одну мысль, которую возьмёшь в работу.'],
+      tip: 'Проще всего спросить сообщением: в переписке людям легче ответить честно.',
+      minutes: 15,
+    },
+    find: {
+      why: 'Нужные люди сокращают путь: один разговор с тем, кто уже прошёл дорогу, заменяет недели поиска.',
+      steps: ['Начни с ближнего круга: спроси знакомых, кто этим занимается или знает такого человека.', 'Загляни в профильные чаты, каналы и сообщества: там люди открыты к общению.', 'Собери контакты в одном месте с пометкой, чем человек может помочь.', 'Первому из списка напиши коротко: кто ты и о чём хочешь спросить.'],
+      tip: 'Попросить 15 минут разговора — нормально: многим приятно поделиться опытом.',
+      minutes: 20,
+    },
+    talk: {
+      why: 'Живой разговор даёт то, чего нет в статьях: как всё устроено на самом деле.',
+      steps: ['Подготовь три вопроса: что нравится в этом деле, что в нём сложно, с чего стоит начать новичку.', 'Договорись о времени и предупреди, что разговор займёт 15–20 минут.', 'Больше слушай и уточняй: «А как именно?»', 'Сразу после разговора запиши три главные мысли и поблагодари человека.'],
+      tip: 'В конце спроси: «Кого ещё мне стоит расспросить?» — так один разговор ведёт к следующему.',
+      minutes: 25,
+    },
+    show: {
+      why: 'Показ проверяет идею реальностью: отклик людей точнее любых догадок.',
+      steps: ['Подготовь результат так, чтобы его можно было понять за минуту: фото, ссылка или пара фраз.', 'Отправь тем, чьё мнение важно, и попроси ответить на один вопрос.', 'Не жди идеала: показывать черновик — нормально и полезно.', 'Запиши реакции дословно: что понравилось, что вызвало вопросы.'],
+      tip: 'Волнение перед показом значит, что дело для тебя важно. Начни с самого доброжелательного человека.',
+      minutes: 15,
+    },
+    compare: {
+      why: 'Сравнение показывает реальный сдвиг и даёт честную опору для следующего решения.',
+      steps: ['Найди записи с начала: с чем ты стартовал, какие были цифры и ощущения.', 'Опиши, что есть сейчас, так же конкретно.', 'Отметь, что изменилось, что осталось прежним и почему.', 'Сделай вывод одной фразой: что продолжать, а что поменять.'],
+      tip: 'Маленький сдвиг — тоже результат. Замечай его, а не только большие перемены.',
+      minutes: 15,
+    },
+    make: {
+      why: 'Готовый результат, даже маленький, двигает дальше, чем идеальный план.',
+      steps: ['Определи самый маленький законченный вариант результата, который можно сделать сегодня.', 'Поставь таймер и работай без отвлечений: телефон — в другую комнату.', 'Доведи до конца, даже если выходит неидеально.', 'Сохрани результат и отметь, что получилось лучше, чем ожидалось.'],
+      tip: 'Опирайся на свою силу — {strength}: делай так, как удобно именно тебе.',
+      minutes: 30,
+    },
+    plan: {
+      why: 'Ясное описание на бумаге превращает намерение в шаги, которые можно сделать.',
+      steps: ['Опиши одним предложением, к чему хочешь прийти.', 'Разбей это на 3–5 шагов с примерными сроками.', 'Для первого шага назови день, когда начнёшь.', 'Отметь, что может помешать, и как ты это обойдёшь.'],
+      tip: 'Хороший план помещается на один экран. Длиннее — упрости.',
+      minutes: 20,
+    },
+    time: {
+      why: 'Время на своё дело не появляется само — его освобождают.',
+      steps: ['Посмотри на прошлую неделю: куда ушло время и что было лишним.', 'Найди 1–2 дела, которые можно убрать, сократить или передать.', 'Поставь освободившиеся часы в календарь как встречу с собой.', 'Если нужно, предупреди близких, чтобы это время не трогали.'],
+      tip: 'Короткий регулярный отрезок лучше редкого длинного.',
+      minutes: 15,
+    },
+    outreach: {
+      why: 'Предложения приходят к тем, кто заявляет о себе: каждый отклик — шанс и опыт.',
+      steps: ['Выбери, куда обращаться: объявления, знакомые, сообщества.', 'Подготовь короткий текст о себе: что умеешь и чем полезен, 3–4 предложения.', 'Отправь сразу в несколько мест, подстраивая первую фразу под каждое.', 'Запиши, куда отправлено, и через 3 дня напомни о себе.'],
+      tip: 'Отказ — ответ на конкретное предложение, а не оценка тебя. Считай отклики, а не отказы.',
+      minutes: 25,
+    },
+    learn: {
+      why: 'Хороший источник экономит месяцы проб и ошибок.',
+      steps: ['Ищи то, что советуют практики, а не реклама: спроси в сообществе или у знакомых.', 'Полистай каждый вариант 5 минут: понятно ли объясняют, есть ли практика.', 'Оставь лучший и запиши, с чего начнёшь.', 'Назначь время для первого занятия.'],
+      tip: 'Одного хорошего источника, пройденного до конца, достаточно. Не собирай коллекцию.',
+      minutes: 20,
+    },
+    check: {
+      why: 'Это финиш цикла: здесь видно, достигнута ли цель и что дальше.',
+      steps: ['Вспомни критерий цели: {criterion}.', 'Честно сравни с тем, что есть сейчас: да, частично или пока нет.', 'Запиши, что помогло и что мешало.', 'Подумай, какой будет следующая цель.'],
+      tip: 'Любой итог полезен: даже «пока нет» подсказывает, что подстроить в следующем цикле.',
+      minutes: 15,
+    },
+  },
+  en: {
+    session: {
+      why: 'The regular session is the backbone of the goal: small steps, but every time.',
+      steps: ['First 2 minutes: decide exactly what you will do today.', 'Main time: {session}.', 'Last 2 minutes: write down one thought: what worked and what gave you strength.'],
+      tip: 'No strength for the whole session? Do at least 5 minutes. The streak matters more than the volume.',
+      minutes: null,
+    },
+    list: {
+      why: 'You need a wide choice first: it is easier to find yours in a long list than to guess the first time.',
+      steps: ['Set a 15-minute timer and write everything down without judging. Quantity matters now.', 'Stuck? Recall what people thank you for, what you do effortlessly, what you would do for free.', 'Add a couple of bold options that feel "not for you".', 'At the end, mark the 2–3 items that spark interest.'],
+      tip: 'Keep your strength in mind — {strength} — and ask where it would help.',
+      minutes: 15,
+    },
+    choose: {
+      why: 'Choosing turns ideas into action: while everything is open, all your strength goes into thinking.',
+      steps: ['Reread the options and cross out the ones that do not pull you at all.', 'Check the rest with two questions: does this interest me, and can I try it within a week?', 'Pick the one with two yeses. Torn between two? Take the easier one to start.', 'Write the choice in one sentence and why it is this one.'],
+      tip: 'The choice is not forever: it is a trial for the coming weeks, and you can change it at the weekly check-in.',
+      minutes: 10,
+    },
+    record: {
+      why: 'A written observation is a fact you can lean on, not a vague feeling.',
+      steps: ['Open your notes and go through the last few days in order.', 'Write short and specific: what you did and what came after: a lift or tiredness.', 'Look for repeats: anything that shows up twice or more is a signal.', 'Finish with one line: "The main thing I see: …".'],
+      tip: 'Write it down right away while it is fresh: details fade within a day.',
+      minutes: 10,
+    },
+    ask: {
+      why: 'An outside view shows what you cannot see from inside: strengths and blind spots alike.',
+      steps: ['Pick someone who has seen you in action and will be honest.', 'Ask a specific question, not "what do you think?": "What did I do best? What should I improve first?"', 'Listen and take notes; do not argue or justify yourself: you are gathering information.', 'Say thanks and write down one idea you will put to work.'],
+      tip: 'The easiest way is to ask in a message: people find it easier to be honest in writing.',
+      minutes: 15,
+    },
+    find: {
+      why: 'The right people shorten the path: one talk with someone who has walked it replaces weeks of searching.',
+      steps: ['Start with your circle: ask friends who does this or knows someone who does.', 'Check relevant chats, channels and communities: people there are open to talk.', 'Keep the contacts in one place with a note on how each person can help.', 'Message the first one briefly: who you are and what you would like to ask.'],
+      tip: 'Asking for 15 minutes of someone\'s time is normal: many people enjoy sharing their experience.',
+      minutes: 20,
+    },
+    talk: {
+      why: 'A live conversation gives you what articles do not: how things really work.',
+      steps: ['Prepare three questions: what they enjoy about it, what is hard, where a beginner should start.', 'Agree on a time and mention it will take 15–20 minutes.', 'Listen more and ask follow-ups: "How exactly?"', 'Right after, write down three key takeaways and thank the person.'],
+      tip: 'At the end ask: "Who else should I talk to?" — one conversation leads to the next.',
+      minutes: 25,
+    },
+    show: {
+      why: 'Showing tests the idea against reality: people\'s response is more accurate than any guess.',
+      steps: ['Prepare the result so it can be understood in a minute: a photo, a link or a couple of sentences.', 'Send it to people whose opinion matters and ask them one question.', 'Do not wait for perfect: showing a draft is normal and useful.', 'Write down reactions word for word: what they liked, what raised questions.'],
+      tip: 'Nerves before showing mean the work matters to you. Start with the friendliest person.',
+      minutes: 15,
+    },
+    compare: {
+      why: 'Comparing shows the real shift and gives an honest footing for the next decision.',
+      steps: ['Find your notes from the start: where you began, what the numbers and feelings were.', 'Describe where you are now just as specifically.', 'Note what changed, what stayed the same and why.', 'Draw a one-line conclusion: what to keep doing and what to change.'],
+      tip: 'A small shift is a result too. Notice it, not just the big changes.',
+      minutes: 15,
+    },
+    make: {
+      why: 'A finished result, even a small one, moves you further than a perfect plan.',
+      steps: ['Define the smallest complete version of the result you can make today.', 'Set a timer and work without distractions: phone in another room.', 'Finish it, even if it is not perfect.', 'Save the result and note what turned out better than expected.'],
+      tip: 'Lean on your strength — {strength}: do it the way that suits you.',
+      minutes: 30,
+    },
+    plan: {
+      why: 'A clear description on paper turns an intention into steps you can take.',
+      steps: ['Describe in one sentence where you want to get to.', 'Break it into 3–5 steps with rough dates.', 'For the first step, name the day you will start.', 'Note what might get in the way and how you will get around it.'],
+      tip: 'A good plan fits on one screen. Longer? Simplify.',
+      minutes: 20,
+    },
+    time: {
+      why: 'Time for your own work does not appear by itself: you free it up.',
+      steps: ['Look at last week: where the time went and what was unnecessary.', 'Find 1–2 things you can drop, shorten or hand off.', 'Put the freed hours in your calendar as a meeting with yourself.', 'If needed, let the people close to you know not to take that time.'],
+      tip: 'A short regular slot beats a rare long one.',
+      minutes: 15,
+    },
+    outreach: {
+      why: 'Offers come to those who put themselves out there: every application is a chance and experience.',
+      steps: ['Choose where to reach out: listings, friends, communities.', 'Prepare a short text about yourself: what you can do and how you help, 3–4 sentences.', 'Send it to several places at once, tailoring the first line to each.', 'Note where it went, and follow up in 3 days.'],
+      tip: 'A no is an answer to a specific offer, not a judgment of you. Count the replies, not the refusals.',
+      minutes: 25,
+    },
+    learn: {
+      why: 'A good source saves months of trial and error.',
+      steps: ['Look for what practitioners recommend, not ads: ask in a community or among friends.', 'Skim each option for 5 minutes: is it clear, is there practice?', 'Keep the best one and note where you will start.', 'Schedule your first session.'],
+      tip: 'One good source finished to the end is enough. Do not collect them.',
+      minutes: 20,
+    },
+    check: {
+      why: 'This is the finish of the cycle: here you see whether the goal is reached and what is next.',
+      steps: ['Recall the goal criterion: {criterion}.', 'Compare honestly with where you are now: yes, partly or not yet.', 'Write down what helped and what got in the way.', 'Think about what the next goal will be.'],
+      tip: 'Any outcome is useful: even "not yet" shows what to adjust in the next cycle.',
+      minutes: 15,
+    },
+  },
+};
+
+/** Руководство к задаче с подстановками. */
+export function guideFor(kind: TaskKind | 'session', lang: Lang, v: { strength: string; criterion: string; session: string; minutes: number }): Guide {
+  const g = GUIDES[lang][kind];
+  const fill = (s: string) => s.replace('{strength}', v.strength).replace('{criterion}', v.criterion).replace('{session}', v.session);
+  return { why: g.why, steps: g.steps.map(fill), tip: fill(g.tip), minutes: g.minutes ?? v.minutes };
+}

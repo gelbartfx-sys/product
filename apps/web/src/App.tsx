@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import type { JourneyAction, Stage } from '@karta/core';
-import { api, type State } from './api';
+import { api, ApiError, type Product, type State } from './api';
 import { Ctx, scrollTop, type AppCtx, type MenuSection } from './ctx';
 import { DICT } from './i18n';
-import { DEMO, firstName, haptic, openInvoice } from './tg';
+import { DEMO, firstName, haptic, openInvoice, tg } from './tg';
 import { demoCreator, demoReset, demoSetCreator, demoShiftDays } from './demo';
 import { Icon, Spinner } from './components';
 import { Buddy } from './buddy';
 import { DirectionStep, GoalStep, Offer, PlanStep, ProfileStep, RenewStep, ResultStep, ReviewStep, TestsStep, TrackStep } from './screens/Path';
 import { Menu } from './screens/Menu';
+import { Coach } from './screens/Coach';
+import { Login } from './screens/Login';
+import { takeLink } from './deeplink';
 
 /** Порядок шагов пути: по нему выбирается направление перехода. */
 const ORDER: Stage[] = ['profile', 'tests', 'result', 'direction', 'goal', 'plan', 'track', 'review', 'renew'];
@@ -44,6 +47,9 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function App() {
   const [state, setRaw] = useState<State | null>(null);
   const [failed, setFailed] = useState(false);
+  const [needLogin, setNeedLogin] = useState(false);
+  // Проводник открыт поверх пути; prefill — готовый вопрос (например, о задаче)
+  const [coach, setCoach] = useState<{ prefill?: string } | null>(() => (takeLink('coach') !== null ? {} : null));
   const [offer, setOffer] = useState(true);
   const [held, setHeld] = useState<Stage | null>(null);
   const [toast, setToast] = useState('');
@@ -72,10 +78,14 @@ export function App() {
     return s;
   }, [setState]);
 
-  useEffect(() => {
-    refresh().catch(() => setFailed(true));
-    void api.event('open', { src: new URLSearchParams(location.search).get('src') });
+  const start = useCallback(() => {
+    setNeedLogin(false);
+    refresh()
+      .then(() => void api.event('open', { src: new URLSearchParams(location.search).get('src') }))
+      // в обычном браузере без входа — экран «Войти через Telegram»
+      .catch((e) => (e instanceof ApiError && e.status === 401 && !tg && !DEMO ? setNeedLogin(true) : setFailed(true)));
   }, [refresh]);
+  useEffect(start, [start]);
 
   useEffect(() => {
     if (!toast) return;
@@ -98,7 +108,7 @@ export function App() {
     }
   }, [setState, refresh, t]);
 
-  const buy = useCallback(async (product: 'goal' | 'map') => {
+  const buy = useCallback(async (product: Product) => {
     try {
       const { link } = await api.invoice(product);
       if (link === 'demo') { await refresh(); haptic('success'); return true; }
@@ -108,7 +118,7 @@ export function App() {
       // доступ открывает бот после successful_payment — ждём, пока сервер его увидит
       for (let i = 0; i < 10; i++) {
         const s = await refresh();
-        if (s.journey.paid) return true;
+        if (product === 'coach' ? s.user.coach : s.journey.paid) return true;
         await wait(1500);
       }
       return true;
@@ -121,14 +131,16 @@ export function App() {
     transition(1, () => { setMenu(section); scrollTop(); });
   }, []);
   const closeMenu = useCallback(() => transition(-1, () => { setMenu(null); scrollTop(); }), []);
+  const openCoach = useCallback((prefill?: string) => transition(1, () => { setMenu(null); setCoach({ prefill }); scrollTop(); }), []);
+  const closeCoach = useCallback(() => transition(-1, () => { setCoach(null); scrollTop(); }), []);
 
   const restart = useCallback(async () => {
     const s = await api.state();
     transition(-1, () => { setMenu(null); setOffer(true); heldRef.current = null; setHeld(null); setRaw(s); scrollTop(); });
   }, []);
 
-  const ctx = useMemo<AppCtx | null>(() => state && ({ state, t, setState, act, buy, hold, openMenu, restart, notify: setToast }),
-    [state, t, setState, act, buy, hold, openMenu, restart]);
+  const ctx = useMemo<AppCtx | null>(() => state && ({ state, t, setState, act, buy, hold, openMenu, openCoach, restart, notify: setToast }),
+    [state, t, setState, act, buy, hold, openMenu, openCoach, restart]);
 
   const showOffer = !!state && state.journey.stage === 'profile' && !state.user.birthDate && offer;
   useEffect(() => { if (showOffer) void api.event('offer_view'); }, [showOffer]);
@@ -145,6 +157,7 @@ export function App() {
   );
 
   if (failed) return shell(<div className="screen"><p className="note center">Error. Reopen the app.</p></div>);
+  if (needLogin) return shell(<Login onDone={start} />);
   if (!ctx) return shell(<div className="screen"><Spinner label="" /></div>);
 
   const stage: Stage = held ?? ctx.state.journey.stage;
@@ -169,8 +182,10 @@ export function App() {
   return (
     <Ctx.Provider value={ctx}>
       {shell(
-        <main key={menu ? `menu-${menu}` : showOffer ? 'offer' : stage} className="view">
-          {menu
+        <main key={coach ? 'coach' : menu ? `menu-${menu}` : showOffer ? 'offer' : stage} className="view">
+          {coach && !showOffer
+            ? <Coach prefill={coach.prefill} onClose={closeCoach} />
+            : menu
             ? <Menu section={menu} onNav={(m) => transition(m === 'root' ? -1 : 1, () => { setMenu(m); scrollTop(); })} onClose={closeMenu} />
             : showOffer
               ? <Offer onStart={() => transition(1, () => setOffer(false))} />
@@ -186,9 +201,9 @@ export function App() {
               <button className="pill lang" onClick={switchLang}>{ru ? 'EN' : 'RU'}</button>
               {name && <span className="avatar" title={name}>{name[0]}</span>}
               {!showOffer && ctx.state.user.birthDate && (
-                <button className={menu ? 'icon-btn on' : 'icon-btn'} aria-label={t.menu.open}
-                  onClick={() => { haptic(); if (menu) closeMenu(); else openMenu('root'); }}>
-                  <Icon name={menu ? 'close' : 'menu'} size={18} />
+                <button className={menu || coach ? 'icon-btn on' : 'icon-btn'} aria-label={t.menu.open}
+                  onClick={() => { haptic(); if (coach) closeCoach(); else if (menu) closeMenu(); else openMenu('root'); }}>
+                  <Icon name={menu || coach ? 'close' : 'menu'} size={18} />
                 </button>
               )}
             </div>

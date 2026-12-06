@@ -3,12 +3,30 @@ import { tg, DEMO } from './tg';
 import { demoApi } from './demo';
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
+const LOGIN_KEY = 'iki-login';
+
+/** Вход на сайте через Telegram: поля, подписанные Telegram, хранятся в браузере и проверяются сервером. */
+export function saveLogin(fields: Record<string, string | number>) {
+  const qs = new URLSearchParams(Object.entries(fields).map(([k, v]) => [k, String(v)])).toString();
+  try { localStorage.setItem(LOGIN_KEY, qs); } catch { /* приватный режим: вход до перезагрузки */ }
+  memLogin = qs;
+}
+let memLogin = '';
+function login() {
+  try { return localStorage.getItem(LOGIN_KEY) ?? memLogin; } catch { return memLogin; }
+}
+export function logout() {
+  try { localStorage.removeItem(LOGIN_KEY); } catch { /* нечего удалять */ }
+  memLogin = '';
+}
 
 function authHeader() {
   if (tg) return `tma ${tg.initData}`;
-  // локальная разработка в обычном браузере: сервер должен быть запущен с DEV_AUTH=1
-  const id = new URLSearchParams(location.search).get('dev') ?? '1';
-  return `tma dev:${id}`;
+  // локальная разработка в обычном браузере: сервер запущен с DEV_AUTH=1, пользователь из ?dev=<id>
+  const dev = new URLSearchParams(location.search).get('dev');
+  if (dev) return `tma dev:${dev}`;
+  const l = login();
+  return l ? `tgl ${l}` : '';
 }
 
 export class ApiError extends Error {
@@ -23,6 +41,10 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
     headers: { authorization: authHeader(), ...(body ? { 'content-type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
+  return parse<T>(res);
+}
+
+async function parse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data);
   return data as T;
@@ -31,10 +53,71 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
 /** Всё, что нужно экрану: кто человек и на каком он шаге пути. Вид шага считает ядро (journey.ts). */
 export interface State {
   /** paid — подписка активна; passes — оплаченные разовые цели, ещё не начатые. Доступ к пути — journey.paid. */
-  user: { lang: Lang; birthDate: string | null; consent: boolean; paid: boolean; subUntil: string | null; passes: number; remindHour: number; account: Account };
+  user: {
+    lang: Lang; birthDate: string | null; consent: boolean; paid: boolean; subUntil: string | null; passes: number; remindHour: number; account: Account;
+    coach: boolean; coachUntil: string | null;
+  };
   price: number;      // подписка, звёзд в месяц
   priceGoal: number;  // одна цель, звёзд разово
+  priceCoach: number; // подписка с Проводником, звёзд в месяц
+  /** Что умеет Проводник на этом сервере: писать ответы, говорить голосом, слушать голос. */
+  caps: { chat: boolean; voice: boolean; listen: boolean };
   journey: JourneyView;
+}
+
+export type Product = 'goal' | 'map' | 'coach';
+
+export interface CoachMessage { role: 'user' | 'assistant'; text: string; created_at?: string }
+export interface CoachState { messages: CoachMessage[]; memo: string | null; used: number; limit: number }
+
+/** Ответ Проводника потоком строк JSON: кусочки текста приходят сразу, озвучка начинается с первой фразы. */
+async function coachSend(text: string, onText: (delta: string) => void): Promise<{ memo: boolean }> {
+  const res = await fetch(`${BASE}/api/coach`, {
+    method: 'POST',
+    headers: { authorization: authHeader(), 'content-type': 'application/json' },
+    body: JSON.stringify({ text, date: localDate() }),
+  });
+  if (!res.ok || !res.body) await parse(res);
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  let result: { memo: boolean } | null = null;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) buf += dec.decode(value, { stream: true });
+    let i: number;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      const m = JSON.parse(line) as { t?: string; done?: boolean; memo?: boolean; error?: string };
+      if (m.t) onText(m.t);
+      if (m.error) throw new ApiError(502, { error: m.error });
+      if (m.done) result = { memo: !!m.memo };
+    }
+    if (done) break;
+  }
+  if (!result) throw new ApiError(502, { error: 'coach_failed' });
+  return result;
+}
+
+/** Озвучка фразы голосом сервера. null — нет голоса на сервере или кончился бесплатный лимит. */
+async function tts(text: string): Promise<ArrayBuffer | null> {
+  const res = await fetch(`${BASE}/api/tts`, {
+    method: 'POST',
+    headers: { authorization: authHeader(), 'content-type': 'application/json' },
+    body: JSON.stringify({ text }),
+  }).catch(() => null);
+  return res?.ok ? res.arrayBuffer() : null;
+}
+
+async function stt(audio: Blob): Promise<string> {
+  const res = await fetch(`${BASE}/api/stt`, {
+    method: 'POST',
+    headers: { authorization: authHeader(), 'content-type': audio.type || 'audio/webm' },
+    body: audio,
+  });
+  return (await parse<{ text: string }>(res)).text;
 }
 
 /** Аккаунт: вход через Telegram, остальное человек заполняет сам. */
@@ -55,10 +138,16 @@ const realApi = {
   profile: (p: { birthDate?: string; consent?: boolean; lang?: Lang; remindHour?: number }) =>
     req<State>('POST', '/profile', { ...p, tzOffset: -new Date().getTimezoneOffset(), date: localDate() }),
   act: (action: JourneyAction) => req<State>('POST', '/journey', { action, date: localDate() }),
-  invoice: (product: 'goal' | 'map') => req<{ link: string }>('POST', '/invoice', { product }),
+  invoice: (product: Product) => req<{ link: string }>('POST', '/invoice', { product }),
   saveAccount: (a: AccountInput) => req<State>('POST', '/account', a),
   deleteAccount: () => req<{ ok: boolean }>('DELETE', '/account'),
   event: (name: string, meta?: Record<string, unknown>) => req('POST', '/event', { name, meta }).catch(() => undefined),
+  coach: () => req<CoachState>('GET', '/coach'),
+  coachSend,
+  coachClear: () => req<{ ok: boolean }>('DELETE', '/coach'),
+  tts,
+  stt,
+  config: () => fetch(`${BASE}/api/config`).then((r) => r.json() as Promise<{ botUsername: string | null }>),
 };
 
 /** В демо-сборке (vite --mode demo) тот же путь считается в браузере — без сервера и Telegram. */

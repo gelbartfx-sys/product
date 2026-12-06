@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --import tsx --watch src/index.ts",
     "start": "node --env-file-if-exists=../../.env --import tsx src/index.ts",
-    "typecheck": "tsc -p . --noEmit"
+    "typecheck": "tsc -p . --noEmit",
+    "test": "node --import tsx --test src/*.test.ts",
+    "deploy": "wrangler deploy --config ../../wrangler.toml"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -14,5 +16,9 @@
     "@karta/core": "*",
     "grammy": "^1.38.0",
     "hono": "^4.10.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "wrangler": "^4.171.0"
   }
 }

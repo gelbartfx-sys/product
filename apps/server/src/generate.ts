@@ -6,12 +6,14 @@ import {
   validateMap, POINT_LABEL, SPHERES, type ActionMap, type Lang, type Matrix, type PointKey,
 } from '@karta/core';
 import { config } from './config.js';
+import { contentDir } from './paths.js';
 import { getAnswers, getReading, saveReading, type UserRow } from './db.js';
+import type { Answer } from '@karta/core';
 
 /* ---------- контент ---------- */
 
 function read(rel: string): string {
-  const p = path.join(config.contentDir, rel);
+  const p = path.join(contentDir, rel);
   return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
 }
 
@@ -26,7 +28,7 @@ function interpretation(lang: Lang, blockId: string, e: number): string {
 
 /** Образцы живых разборов партнёра — только как пример стиля и глубины, не для копирования. */
 function samples(lang: Lang, maxChars = 12000): string {
-  const dir = path.join(config.contentDir, 'private', 'samples', lang);
+  const dir = path.join(contentDir, 'private', 'samples', lang);
   if (!fs.existsSync(dir)) return '';
   let out = '';
   for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort()) {
@@ -56,9 +58,8 @@ function formContext(u: UserRow, lang: Lang): string {
   }).filter(Boolean).join('\n');
 }
 
-function answersContext(u: UserRow, lang: Lang): string {
+function answersContext(ans: Record<number, Answer>, lang: Lang): string {
   const qs = questions(lang);
-  const ans = getAnswers(u.id);
   return qs.map((q, i) => {
     const a = ans[i];
     if (!a) return '';
@@ -111,10 +112,11 @@ export function blockPoints(m: Matrix, blockId: string) {
 
 export async function blockText(u: UserRow, blockId: string): Promise<string> {
   const lang = u.lang;
-  const cached = getReading(u.id, `block:${blockId}`, lang);
+  const cached = await getReading(u.id, `block:${blockId}`, lang);
   if (cached) return cached;
   return once(`${u.id}:${blockId}:${lang}`, async () => {
     const def = BLOCKS.find((b) => b.id === blockId)!;
+    const ans = await getAnswers(u.id);
     const birth = parseBirthDate(u.birth_date!);
     const m = calcMatrix(birth);
     let points = blockPoints(m, blockId).map((p) => describePoint(lang, blockId, p.key, p.energy)).join('\n');
@@ -134,11 +136,11 @@ export async function blockText(u: UserRow, blockId: string): Promise<string> {
       `Что человек должен получить: ${def.teaser[lang]}`,
       `Точки матрицы этого блока:\n${points}`,
       formContext(u, lang) ? `Что человек рассказал о себе:\n${formContext(u, lang)}` : '',
-      answersContext(u, lang) ? `Ответы на 9 вопросов:\n${answersContext(u, lang)}` : '',
+      answersContext(ans, lang) ? `Ответы на 9 вопросов:\n${answersContext(ans, lang)}` : '',
     ].filter(Boolean).join('\n\n');
 
     const text = (await complete(systemPrompt(lang, 'reading.md'), userMsg)) ?? demoText(lang, def.title[lang], points);
-    saveReading(u.id, `block:${blockId}`, lang, text);
+    await saveReading(u.id, `block:${blockId}`, lang, text);
     return text;
   });
 }
@@ -165,20 +167,21 @@ function demoText(lang: Lang, title: string, _points: string) {
 
 export async function ikigaiMapText(u: UserRow): Promise<string> {
   const lang = u.lang;
-  const cached = getReading(u.id, 'ikigai-map', lang);
+  const cached = await getReading(u.id, 'ikigai-map', lang);
   if (cached) return cached;
   return once(`${u.id}:ikigai:${lang}`, async () => {
     const m = calcMatrix(u.birth_date!);
+    const ans = await getAnswers(u.id);
     const keyPoints: PointKey[] = ['A', 'B', 'B2', 'C', 'C2', 'money', 'D', 'E', 'personal'];
     const userMsg = [
       `Ключевые точки матрицы:\n${keyPoints.map((k) => describePoint(lang, 'ikigai', k, m[k])).join('\n')}`,
       formContext(u, lang) ? `О себе:\n${formContext(u, lang)}` : '',
-      `Ответы на 9 вопросов:\n${answersContext(u, lang)}`,
+      `Ответы на 9 вопросов:\n${answersContext(ans, lang)}`,
       `Разделы карты по порядку: ${IKIGAI_MAP_SECTIONS.join(', ')}`,
     ].filter(Boolean).join('\n\n');
     const text = (await complete(systemPrompt(lang, 'ikigai-map.md'), userMsg, 4000))
-      ?? demoText(lang, lang === 'ru' ? 'Твоя карта' : 'Your map', answersContext(u, lang));
-    saveReading(u.id, 'ikigai-map', lang, text);
+      ?? demoText(lang, lang === 'ru' ? 'Твоя карта' : 'Your map', answersContext(ans, lang));
+    await saveReading(u.id, 'ikigai-map', lang, text);
     return text;
   });
 }
@@ -189,7 +192,7 @@ export async function buildActionMap(u: UserRow): Promise<ActionMap> {
   const lang = u.lang;
   const ikigai = await ikigaiMapText(u);
   const today = new Date().toISOString().slice(0, 10);
-  const raw = await complete(systemPrompt(lang, 'action-map.md'), `Карта человека:\n${ikigai}\n\nОтветы:\n${answersContext(u, lang)}`, 4000);
+  const raw = await complete(systemPrompt(lang, 'action-map.md'), `Карта человека:\n${ikigai}\n\nОтветы:\n${answersContext(await getAnswers(u.id), lang)}`, 4000);
   if (raw) {
     try {
       const json = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) as ActionMap;

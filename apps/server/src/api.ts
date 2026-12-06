@@ -1,9 +1,16 @@
 import { Hono } from 'hono';
+import { stream } from 'hono/streaming';
 import { apply, parseBirthDate, normalizeLang, view, LANGS, type Ctx, type JourneyAction, type Lang } from '@karta/core';
 import { authFromHeader } from './auth.js';
 import { config } from './config.js';
-import { access, deleteUser, ensureUser, getJourney, getUser, saveJourney, track, updateUser, type UserRow } from './db.js';
-import { createInvoice, type Product } from './bot.js';
+import {
+  access, addCoachMessage, clearCoach, coachCountToday, coachHistory, deleteUser, ensureUser, getJourney, getUser,
+  saveJourney, track, updateUser, type UserRow,
+} from './db.js';
+import { createInvoice, PRODUCTS, type Product } from './bot.js';
+import { chat, chatReady, sttReady, transcribe } from './ai.js';
+import { addMemo, memoOf, systemPrompt, toMessages, visible } from './coach.js';
+import { speak, ttsReady } from './tts.js';
 
 /**
  * API пути. Экран всегда один — тот шаг, на котором человек сейчас.
@@ -13,18 +20,23 @@ import { createInvoice, type Product } from './bot.js';
 type Env = { Variables: { user: UserRow } };
 export const api = new Hono<Env>();
 
+/** Без входа: имя бота для кнопки «Войти через Telegram» на сайте. */
+export const publicApi = new Hono();
+publicApi.get('/config', (c) => c.json({ botUsername: config.botUsername || null }));
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 api.use('*', async (c, next) => {
   const init = authFromHeader(c.req.header('authorization'));
   if (!init) return c.json({ error: 'unauthorized' }, 401);
-  let user = ensureUser(init.user.id, normalizeLang(init.user.language_code), init.startParam);
+  // вход с сайта не сообщает язык Telegram — берём язык браузера
+  let user = await ensureUser(init.user.id, normalizeLang(init.user.language_code ?? c.req.header('accept-language')), init.startParam);
   // имя и @ из Telegram — вход без пароля: аккаунт это Telegram, прогресс сохраняется на сервере
   const tgName = init.user.first_name?.slice(0, 64) ?? null;
   const tgUsername = init.user.username?.slice(0, 64) ?? null;
   if (tgName !== user.tg_name || tgUsername !== user.tg_username) {
-    updateUser(user.id, { tg_name: tgName, tg_username: tgUsername });
-    user = getUser(user.id)!;
+    await updateUser(user.id, { tg_name: tgName, tg_username: tgUsername });
+    user = (await getUser(user.id))!;
   }
   c.set('user', user);
   await next();
@@ -44,13 +56,16 @@ function ctxOf(u: UserRow, date?: string | null): Ctx {
 }
 
 function state(u: UserRow, date?: string | null) {
+  const acc = access(u);
   return {
     user: {
       lang: u.lang,
       birthDate: u.birth_date,
       consent: !!u.consent_at,
-      paid: access(u).mapActive,
+      paid: acc.mapActive,
       subUntil: u.sub_until,
+      coach: acc.coach,
+      coachUntil: u.coach_until,
       passes: u.goal_passes ?? 0,
       account: {
         tgName: u.tg_name, tgUsername: u.tg_username,
@@ -61,6 +76,9 @@ function state(u: UserRow, date?: string | null) {
     },
     price: config.priceMapMonth,
     priceGoal: config.priceGoal,
+    priceCoach: config.priceCoachMonth,
+    // что умеет Проводник на этом сервере: писать ответы, говорить голосом, слушать голос
+    caps: { chat: chatReady(), voice: ttsReady(), listen: sttReady() },
     langs: LANGS,
     journey: view(getJourney(u), ctxOf(u, date)),
   };
@@ -75,7 +93,7 @@ api.post('/profile', async (c) => {
   const patch: Parameters<typeof updateUser>[1] = {};
   if (body.lang) patch.lang = normalizeLang(body.lang);
   if (Number.isInteger(body.tzOffset) && Math.abs(body.tzOffset!) <= 14 * 60) patch.tz_offset = body.tzOffset;
-  if (Number.isInteger(body.remindHour) && body.remindHour! >= 0 && body.remindHour! <= 23) patch.remind_hour = body.remindHour;
+  if (Number.isInteger(body.remindHour) && body.remindHour! >= -1 && body.remindHour! <= 23) patch.remind_hour = body.remindHour; // -1 — выключены
   if (body.birthDate) {
     if (!body.consent && !u.consent_at) return c.json({ error: 'consent_required' }, 400);
     try {
@@ -85,10 +103,10 @@ api.post('/profile', async (c) => {
       return c.json({ error: 'bad_date', message: (e as Error).message }, 400);
     }
     if (!u.consent_at) patch.consent_at = new Date().toISOString();
-    track(u.id, 'birth_date', { source: u.source, lang: patch.lang ?? u.lang });
+    await track(u.id, 'birth_date', { source: u.source, lang: patch.lang ?? u.lang });
   }
-  updateUser(u.id, patch);
-  return c.json(state(getUser(u.id)!, body.date));
+  await updateUser(u.id, patch);
+  return c.json(state((await getUser(u.id))!, body.date));
 });
 
 /** Шаги воронки для аналитики: какое действие на каком этапе. */
@@ -104,22 +122,22 @@ api.post('/journey', async (c) => {
   const before = getJourney(u);
   const r = apply(before, action, ctx);
   if ('error' in r) return c.json({ error: r.error }, r.error === 'locked' ? 402 : 400);
-  saveJourney(u.id, r.data);
+  await saveJourney(u.id, r.data);
   // старт цикла без подписки списывает одну разовую цель
-  if (action.type === 'start' && r.data.plan?.pass) updateUser(u.id, { goal_passes: Math.max(0, (u.goal_passes ?? 0) - 1) });
+  if (action.type === 'start' && r.data.plan?.pass) await updateUser(u.id, { goal_passes: Math.max(0, (u.goal_passes ?? 0) - 1) });
   const ev = FUNNEL[action.type];
-  if (ev) track(u.id, ev, action.type === 'goal' ? { level: action.level } : undefined);
-  if (action.type === 'answer' && Object.keys(r.data.answers).length === 9 && Object.keys(before.answers).length < 9) track(u.id, 'tests_done');
-  if (action.type === 'check' && action.done) track(u.id, 'checkin');
-  return c.json(state(getUser(u.id)!, date));
+  if (ev) await track(u.id, ev, action.type === 'goal' ? { level: action.level } : undefined);
+  if (action.type === 'answer' && Object.keys(r.data.answers).length === 9 && Object.keys(before.answers).length < 9) await track(u.id, 'tests_done');
+  if (action.type === 'check' && action.done) await track(u.id, 'checkin');
+  return c.json(state((await getUser(u.id))!, date));
 });
 
 api.post('/invoice', async (c) => {
   const u = c.get('user');
   if (!config.botToken) return c.json({ error: 'payments_disabled' }, 503);
   const { product } = await c.req.json<{ product?: string }>().catch(() => ({ product: undefined }));
-  const p: Product = product === 'goal' ? 'goal' : 'map';
-  track(u.id, 'invoice', { product: p });
+  const p: Product = PRODUCTS.includes(product as Product) ? (product as Product) : 'map';
+  await track(u.id, 'invoice', { product: p });
   return c.json({ link: await createInvoice(u.id, u.lang, p) });
 });
 
@@ -135,7 +153,7 @@ api.post('/account', async (c) => {
   if (email && !EMAIL_RE.test(email)) return c.json({ error: 'bad_email' }, 400);
   if (phone && !/^\+?\d{7,15}$/.test(phone)) return c.json({ error: 'bad_phone' }, 400);
   if ((email || phone) && !b.contactsConsent) return c.json({ error: 'consent_required' }, 400);
-  updateUser(u.id, {
+  await updateUser(u.id, {
     name: clean(b.name, 60) || null,
     gender: b.gender === 'm' || b.gender === 'f' ? b.gender : null,
     city: clean(b.city, 80) || null,
@@ -144,13 +162,13 @@ api.post('/account', async (c) => {
     contacts_consent_at: b.contactsConsent ? (u.contacts_consent_at ?? new Date().toISOString()) : null,
     news: b.news && b.contactsConsent ? 1 : 0,
   });
-  track(u.id, 'account_saved');
-  return c.json(state(getUser(u.id)!));
+  await track(u.id, 'account_saved');
+  return c.json(state((await getUser(u.id))!));
 });
 
 /** Удалить аккаунт и все данные по просьбе человека. Необратимо — клиент спрашивает подтверждение. */
-api.delete('/account', (c) => {
-  deleteUser(c.get('user').id);
+api.delete('/account', async (c) => {
+  await deleteUser(c.get('user').id);
   return c.json({ ok: true });
 });
 
@@ -160,6 +178,98 @@ api.post('/event', async (c) => {
   const u = c.get('user');
   const { name, meta } = await c.req.json<{ name: string; meta?: Record<string, unknown> }>();
   if (!CLIENT_EVENTS.has(name)) return c.json({ error: 'bad_event' }, 400);
-  track(u.id, name, { ...meta, source: u.source, lang: u.lang as Lang });
+  await track(u.id, name, { ...meta, source: u.source, lang: u.lang as Lang });
   return c.json({ ok: true });
+});
+
+/* ---------- Проводник ---------- */
+
+/** Переписка и то, что Проводник запомнил. Видно и удаляется самим человеком. */
+api.get('/coach', async (c) => {
+  const u = c.get('user');
+  return c.json({
+    messages: access(u).coach ? await coachHistory(u.id) : [],
+    memo: u.coach_memo,
+    used: await coachCountToday(u.id),
+    limit: config.coachDailyLimit,
+  });
+});
+
+/**
+ * Сообщение Проводнику. Ответ идёт потоком строк JSON: {"t":"кусок текста"} … {"done":true}.
+ * Экран печатает текст сразу и начинает озвучку с первой готовой фразы.
+ */
+api.post('/coach', async (c) => {
+  const u = c.get('user');
+  if (!access(u).coach) return c.json({ error: 'locked' }, 402);
+  if (!chatReady()) return c.json({ error: 'coach_disabled' }, 503);
+  const { text, date } = await c.req.json<{ text?: string; date?: string }>().catch(() => ({ text: undefined, date: undefined }));
+  const msg = typeof text === 'string' ? text.trim().slice(0, 1000) : '';
+  if (!msg) return c.json({ error: 'empty' }, 400);
+  if ((await coachCountToday(u.id)) >= config.coachDailyLimit) return c.json({ error: 'limit' }, 429);
+
+  const ctx = ctxOf(u, date);
+  const d = getJourney(u);
+  const history = await coachHistory(u.id, 16);
+  await addCoachMessage(u.id, 'user', msg);
+  await track(u.id, 'coach_message');
+  c.header('Content-Type', 'application/x-ndjson; charset=utf-8');
+  c.header('Cache-Control', 'no-cache, no-transform');
+  return stream(c, async (s) => {
+    let all = '';
+    let sent = 0;
+    try {
+      for await (const piece of chat(systemPrompt(u, d, ctx), toMessages(history, msg))) {
+        all += piece;
+        const vis = visible(all);
+        if (vis.length > sent) {
+          await s.write(JSON.stringify({ t: vis.slice(sent) }) + '\n');
+          sent = vis.length;
+        }
+      }
+      const reply = visible(all).trim();
+      if (!reply) throw new Error('empty_reply');
+      await addCoachMessage(u.id, 'assistant', reply);
+      const memo = memoOf(all);
+      if (memo) await updateUser(u.id, { coach_memo: addMemo(u.coach_memo, memo, ctx.today) });
+      await s.write(JSON.stringify({ done: true, memo: !!memo }) + '\n');
+    } catch (e) {
+      console.error('coach failed', (e as Error).message);
+      await s.write(JSON.stringify({ error: 'coach_failed' }) + '\n');
+    }
+  });
+});
+
+/** Забыть переписку и память Проводника. */
+api.delete('/coach', async (c) => {
+  await clearCoach(c.get('user').id);
+  return c.json({ ok: true });
+});
+
+/** Озвучка одной-двух фраз ответа. Нет ключа или кончился бесплатный лимит — 503, экран говорит голосом телефона. */
+api.post('/tts', async (c) => {
+  const u = c.get('user');
+  if (!access(u).coach) return c.json({ error: 'locked' }, 402);
+  if (!ttsReady()) return c.json({ error: 'tts_disabled' }, 503);
+  const { text } = await c.req.json<{ text?: string }>().catch(() => ({ text: undefined }));
+  const t = typeof text === 'string' ? text.trim().slice(0, 400) : '';
+  if (!t) return c.json({ error: 'empty' }, 400);
+  const r = await speak(t, u.lang);
+  if (!r.ok || !r.body) return c.json({ error: 'tts_failed', status: r.status }, 503);
+  return new Response(r.body, { headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, max-age=3600' } });
+});
+
+/** Голосовое сообщение → текст. До 2 МБ (около 30 секунд речи). */
+api.post('/stt', async (c) => {
+  const u = c.get('user');
+  if (!access(u).coach) return c.json({ error: 'locked' }, 402);
+  if (!sttReady()) return c.json({ error: 'stt_disabled' }, 503);
+  const buf = await c.req.arrayBuffer();
+  if (!buf.byteLength || buf.byteLength > 2 * 1024 * 1024) return c.json({ error: 'bad_audio' }, 400);
+  try {
+    return c.json({ text: await transcribe(buf, u.lang) });
+  } catch (e) {
+    console.error('stt failed', (e as Error).message);
+    return c.json({ error: 'stt_failed' }, 503);
+  }
 });

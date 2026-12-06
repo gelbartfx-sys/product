@@ -5,7 +5,7 @@ import { useApp, type MenuSection } from '../ctx';
 import { Choice, Icon, Ring, Sheet, Toggle, st } from '../components';
 import { Facts } from '../viz';
 import { haptic, requestContact, tg } from '../tg';
-import { MapView, PlanChoice, Weeks } from './Path';
+import { MapView, PlanChoice, TaskView, Weeks, findTask } from './Path';
 
 /*
  * Меню: из любого места пути — к карте, цели и плану, истории целей, своему ритму и оплате.
@@ -47,7 +47,7 @@ function Row({ icon, title, sub, i, locked, onClick }: { icon: string; title: st
 }
 
 function Root({ onNav, onClose }: { onNav: (s: MenuSection) => void; onClose: () => void }) {
-  const { t, state } = useApp();
+  const { t, state, openCoach } = useApp();
   const v = state.journey;
   const m = t.menu;
   const p = v.profile;
@@ -57,7 +57,9 @@ function Root({ onNav, onClose }: { onNav: (s: MenuSection) => void; onClose: ()
   const a = state.user.account;
   const who = a.name || a.tgName;
   const accountLine = who ? t.account.signedAs(who) : t.account.viaTelegram;
-  const accessLine = state.user.paid && state.user.subUntil
+  const accessLine = state.user.coach && state.user.coachUntil
+    ? t.access.coach(new Date(state.user.coachUntil).toLocaleDateString(state.user.lang))
+    : state.user.paid && state.user.subUntil
     ? t.access.sub(new Date(state.user.subUntil).toLocaleDateString(state.user.lang))
     : state.user.passes > 0 ? t.access.passes(state.user.passes)
       : v.paid ? t.access.cycle : t.access.none;
@@ -69,7 +71,8 @@ function Root({ onNav, onClose }: { onNav: (s: MenuSection) => void; onClose: ()
       <Row i={3} icon="target" title={m.goal} sub={hasPlan ? (v as WithPlan).plan.goal : m.locked.goal} locked={!hasPlan} onClick={() => onNav('goal')} />
       <Row i={4} icon="clock" title={m.history} sub={n ? m.historySub(n) : hasPlan ? m.historyNow : m.locked.history} locked={!n && !hasPlan} onClick={() => onNav('history')} />
       <Row i={5} icon="sliders" title={m.rhythm} sub={p ? m.rhythmSub(p.minutes, p.days) : m.locked.rhythm} locked={!p} onClick={() => onNav('rhythm')} />
-      <Row i={6} icon="wallet" title={m.access} sub={accessLine} onClick={() => onNav('access')} />
+      <Row i={6} icon="chat" title={m.coach} sub={m.coachSub(state.user.coach)} onClick={() => { onClose(); openCoach(); }} />
+      <Row i={7} icon="wallet" title={m.access} sub={accessLine} onClick={() => onNav('access')} />
     </div>
   );
 }
@@ -77,6 +80,9 @@ function Root({ onNav, onClose }: { onNav: (s: MenuSection) => void; onClose: ()
 function GoalPlan({ v }: { v: WithPlan }) {
   const { t } = useApp();
   const p = v.plan;
+  const [peek, setPeek] = useState<string | null>(null);
+  const task = peek ? findTask(p.weeks, peek) : null;
+  if (task) return <><button className="pill back" onClick={() => { haptic(); setPeek(null); }}>← {t.plan.title}</button><TaskView item={task} goal={p.goal} /></>;
   return (
     <>
       <section className="goal-summary tile-in" style={st(1)}>
@@ -86,7 +92,7 @@ function GoalPlan({ v }: { v: WithPlan }) {
       </section>
       <Facts i0={2} items={[[`${p.progress}%`, t.track.progress], [`${p.unitsDone}/${p.unitsTotal}`, t.m.steps], [`${p.day}/28`, t.m.day]]} />
       <h3 className="rise" style={st(5)}>{t.plan.title}</h3>
-      <Weeks weeks={p.weeks} current={p.week} />
+      <Weeks weeks={p.weeks} current={p.week} onOpen={setPeek} />
     </>
   );
 }
@@ -120,7 +126,7 @@ function History() {
   );
 }
 
-const HOURS = [8, 9, 13, 19, 21];
+const HOURS = [8, 9, 13, 19, 21, -1]; // -1 — напоминания выключены
 
 function Rhythm() {
   const { t, state, act, setState } = useApp();
@@ -146,8 +152,9 @@ function Rhythm() {
       <Choice options={P.situation.o} value={f.situation} onPick={(n) => { setSaved(false); setF({ ...f, situation: n }); }} start={12} />
       <p className="q-small rise" style={st(16)}>{t.rhythmEdit.remind}</p>
       <div className="seg hours tile-in" style={st(17)}>
-        {HOURS.map((h) => <button key={h} className={f.hour === h ? 'seg-b on' : 'seg-b'} onClick={() => { haptic(); setSaved(false); setF({ ...f, hour: h }); }}>{h}:00</button>)}
+        {HOURS.map((h) => <button key={h} className={f.hour === h ? 'seg-b on' : 'seg-b'} onClick={() => { haptic(); setSaved(false); setF({ ...f, hour: h }); }}>{h < 0 ? t.rhythmEdit.remindOff : `${h}:00`}</button>)}
       </div>
+      <p className="note rise" style={st(18)}>{t.rhythmEdit.remindLead}</p>
       <div className="nav">
         <button className="btn primary grow" disabled={!changed} onClick={save}>{saved && !changed ? t.rhythmEdit.saved : t.rhythmEdit.save}</button>
       </div>
@@ -160,7 +167,8 @@ function Access() {
   const u = state.user;
   const v = state.journey;
   const lines: string[] = [];
-  if (u.paid && u.subUntil) lines.push(t.access.sub(new Date(u.subUntil).toLocaleDateString(u.lang)));
+  if (u.coach && u.coachUntil) lines.push(t.access.coach(new Date(u.coachUntil).toLocaleDateString(u.lang)));
+  else if (u.paid && u.subUntil) lines.push(t.access.sub(new Date(u.subUntil).toLocaleDateString(u.lang)));
   if (u.passes > 0) lines.push(t.access.passes(u.passes));
   if (!u.paid && v.paid && !u.passes) lines.push(t.access.cycle);
   if (!lines.length) lines.push(t.access.none);
@@ -171,7 +179,8 @@ function Access() {
         {u.paid && <p className="note">{t.access.cancel}</p>}
       </section>
       {!u.paid && v.paid && <p className="note rise" style={st(2)}>{t.access.upgrade}</p>}
-      {!u.paid && <PlanChoice i0={3} only={v.paid ? 'map' : undefined} />}
+      {u.paid && !u.coach && <p className="note rise" style={st(2)}>{t.access.coachUp}</p>}
+      {!u.coach && <PlanChoice i0={3} only={u.paid ? 'upgrade' : v.paid ? 'map' : undefined} />}
     </>
   );
 }

@@ -1,12 +1,14 @@
-import { Bot, InlineKeyboard } from 'grammy';
+import { Bot, InlineKeyboard, webhookCallback } from 'grammy';
 import { normalizeLang, type Lang } from '@karta/core';
 import { config } from './config.js';
-import { access, ensureUser, getJourney, getUser, recordPayment, saveJourney, track, updateUser } from './db.js';
+import { access, ensureUser, getJourney, getUser, lastCharge, recordPayment, saveJourney, track, updateUser } from './db.js';
 
-export const bot = new Bot(config.botToken || 'disabled');
-
-/** goal — разово одна цель и путь к ней; map — подписка на все следующие цели. */
-export type Product = 'goal' | 'map';
+/**
+ * goal — разово одна цель и путь к ней; map — подписка на все следующие цели;
+ * coach — подписка на путь вместе с Проводником (ИИ, который ведёт по треку и отвечает голосом).
+ */
+export type Product = 'goal' | 'map' | 'coach';
+export const PRODUCTS: Product[] = ['goal', 'map', 'coach'];
 
 const T = {
   ru: {
@@ -17,12 +19,14 @@ const T = {
     paid: {
       goal: 'Цель оплачена. Возвращайся в приложение: выберем цель и соберём план под твой ритм.',
       map: 'Подписка оформлена. Возвращайся в приложение: поставим цель и соберём план под твой ритм.',
+      coach: 'Проводник подключён. Он уже знает твой путь — открой приложение и напиши ему или спроси голосом.',
     },
     support: 'По вопросам оплаты напиши сюда в ответ — мы ответим в течение суток. Возврат звёзд возможен, если план ещё не был собран.',
-    title: { goal: 'Одна цель и путь к ней', map: 'Подписка: путь от цели к цели' },
+    title: { goal: 'Одна цель и путь к ней', map: 'Подписка: путь от цели к цели', coach: 'Путь с Проводником' },
     desc: {
       goal: 'Измеримая цель, план на 4 недели под твой ритм, трекер и итог «было → стало». Оплата один раз',
       map: 'Все цели подряд: план, трекер, подстройка нагрузки и следующая цель после итога. Продлевается каждые 30 дней, отменить можно в любой момент',
+      coach: 'Всё из подписки и Проводник: отвечает голосом, помнит твой путь и помогает с каждой задачей. Продлевается каждые 30 дней, отменить можно в любой момент',
     },
   },
   en: {
@@ -33,98 +37,135 @@ const T = {
     paid: {
       goal: 'Goal paid. Back to the app: let\'s choose your goal and build a plan around your rhythm.',
       map: 'Subscription active. Back to the app: let\'s set your goal and build a plan around your rhythm.',
+      coach: 'Your guide is on. It already knows your path: open the app and write to it or ask by voice.',
     },
     support: 'For payment questions, reply here and we will answer within a day. Stars can be refunded if the plan has not been built yet.',
-    title: { goal: 'One goal and the path to it', map: 'Subscription: goal after goal' },
+    title: { goal: 'One goal and the path to it', map: 'Subscription: goal after goal', coach: 'The path with a guide' },
     desc: {
       goal: 'A measurable goal, a 4-week plan around your rhythm, a tracker and a before → after review. Paid once',
       map: 'Every goal in a row: plan, tracker, load adjustment and the next goal after each review. Renews every 30 days, cancel anytime',
+      coach: 'Everything in the subscription plus a guide that answers by voice, remembers your path and helps with every task. Renews every 30 days, cancel anytime',
     },
   },
 } satisfies Record<Lang, unknown>;
 
-function webAppUrl(startParam?: string) {
-  if (!startParam) return config.webAppUrl;
+export function webAppUrl(params?: Record<string, string>) {
+  if (!params || !config.webAppUrl) return config.webAppUrl;
   const u = new URL(config.webAppUrl);
-  u.searchParams.set('src', startParam);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   return u.toString();
 }
 
-bot.command('start', async (ctx) => {
-  const lang = normalizeLang(ctx.from?.language_code);
-  // t.me/<bot>?start=src_ep1_ru — метка ролика и языка для теста гипотез
-  const payload = ctx.match?.trim() || undefined;
-  ensureUser(ctx.from!.id, lang, payload);
-  track(ctx.from!.id, 'bot_start', { payload, lang });
-  await ctx.reply(T[lang].hello, {
-    reply_markup: new InlineKeyboard().webApp(T[lang].open, webAppUrl(payload)),
+const PRICE: Record<Product, () => number> = {
+  goal: () => config.priceGoal,
+  map: () => config.priceMapMonth,
+  coach: () => config.priceCoachMonth,
+};
+
+let bot: Bot | null = null;
+let botToken = '';
+
+/** Бот создаётся при первом обращении: в Workers токен приходит вместе с запросом. */
+export function getBot(): Bot {
+  if (bot && botToken === config.botToken) return bot;
+  botToken = config.botToken;
+  bot = new Bot(config.botToken || 'disabled');
+  register(bot);
+  return bot;
+}
+
+function register(b: Bot) {
+  b.command('start', async (ctx) => {
+    const lang = normalizeLang(ctx.from?.language_code);
+    // t.me/<bot>?start=src_ep1_ru — метка ролика и языка для теста гипотез
+    const payload = ctx.match?.trim() || undefined;
+    await ensureUser(ctx.from!.id, lang, payload);
+    await track(ctx.from!.id, 'bot_start', { payload, lang });
+    await ctx.reply(T[lang].hello, {
+      reply_markup: new InlineKeyboard().webApp(T[lang].open, webAppUrl(payload ? { src: payload } : undefined)),
+    });
   });
-});
 
-bot.command('paysupport', (ctx) => ctx.reply(T[normalizeLang(ctx.from?.language_code)].support));
+  b.command('paysupport', (ctx) => ctx.reply(T[normalizeLang(ctx.from?.language_code)].support));
 
-// номер, которым человек поделился кнопкой из приложения: принимаем только свой собственный контакт
-bot.on('message:contact', async (ctx) => {
-  const ct = ctx.message.contact;
-  if (ct.user_id !== ctx.from.id || !getUser(ctx.from.id)) return;
-  updateUser(ctx.from.id, { phone: ct.phone_number.replace(/[^\d+]/g, '').slice(0, 20), contacts_consent_at: new Date().toISOString() });
-  track(ctx.from.id, 'phone_shared');
-  await ctx.reply(T[getUser(ctx.from.id)!.lang].phoneSaved);
-});
+  // номер, которым человек поделился кнопкой из приложения: принимаем только свой собственный контакт
+  b.on('message:contact', async (ctx) => {
+    const ct = ctx.message.contact;
+    const u = await getUser(ctx.from.id);
+    if (ct.user_id !== ctx.from.id || !u) return;
+    await updateUser(u.id, { phone: ct.phone_number.replace(/[^\d+]/g, '').slice(0, 20), contacts_consent_at: new Date().toISOString() });
+    await track(u.id, 'phone_shared');
+    await ctx.reply(T[u.lang].phoneSaved);
+  });
+
+  b.on('pre_checkout_query', async (ctx) => {
+    try {
+      const { u, p } = JSON.parse(ctx.preCheckoutQuery.invoice_payload) as { u: number; p: Product };
+      const ok = u === ctx.from.id && PRODUCTS.includes(p) && !!(await getUser(u));
+      await ctx.answerPreCheckoutQuery(ok, ok ? undefined : { error_message: 'Invoice is not valid' });
+    } catch {
+      await ctx.answerPreCheckoutQuery(false, { error_message: 'Invoice is not valid' });
+    }
+  });
+
+  b.on('message:successful_payment', async (ctx) => {
+    const sp = ctx.message.successful_payment;
+    const { u, p } = JSON.parse(sp.invoice_payload) as { u: number; p: Product };
+    await recordPayment(sp.telegram_payment_charge_id, u, p, sp.total_amount);
+    const row = await getUser(u);
+    if (p === 'goal') {
+      // путь на паузе посреди цикла — разовая оплата продолжает именно его; иначе — новая цель про запас
+      const d = row ? getJourney(row) : null;
+      if (row && d?.plan && !d.plan.pass && !access(row).mapActive) await saveJourney(u, { ...d, plan: { ...d.plan, pass: true } });
+      else await updateUser(u, { goal_passes: (row?.goal_passes ?? 0) + 1 });
+    } else {
+      const until = (sp.subscription_expiration_date
+        ? new Date(sp.subscription_expiration_date * 1000)
+        : new Date(Date.now() + 30 * 24 * 3600 * 1000)).toISOString();
+      await updateUser(u, p === 'map' ? { sub_until: until } : { coach_until: until });
+      // перешёл на Проводника — старая подписка не продлевается: Проводник уже включает путь
+      if (p === 'coach' && row && row.sub_until && new Date(row.sub_until).getTime() > Date.now()) {
+        const charge = await lastCharge(u, 'map');
+        if (charge) await ctx.api.editUserStarSubscription(u, charge, true).catch(() => undefined);
+      }
+    }
+    await track(u, 'paid', { product: p, stars: sp.total_amount });
+    const lang = row?.lang ?? 'en';
+    await ctx.reply(T[lang].paid[p], {
+      reply_markup: new InlineKeyboard().webApp(T[lang].open, webAppUrl(p === 'coach' ? { open: 'coach' } : undefined)),
+    });
+  });
+
+  b.catch((e) => console.error('bot error', e.error));
+}
 
 export async function createInvoice(userId: number, lang: Lang, product: Product): Promise<string> {
-  const amount = product === 'goal' ? config.priceGoal : config.priceMapMonth;
   const payload = JSON.stringify({ u: userId, p: product });
-  return bot.api.createInvoiceLink(
+  return getBot().api.createInvoiceLink(
     T[lang].title[product],
     T[lang].desc[product],
     payload,
     '', // для звёзд provider_token пустой
     'XTR',
-    [{ label: T[lang].title[product], amount }],
-    product === 'map' ? { subscription_period: 30 * 24 * 3600 } : undefined,
+    [{ label: T[lang].title[product], amount: PRICE[product]() }],
+    product === 'goal' ? undefined : { subscription_period: 30 * 24 * 3600 },
   );
 }
 
-bot.on('pre_checkout_query', async (ctx) => {
-  try {
-    const { u, p } = JSON.parse(ctx.preCheckoutQuery.invoice_payload) as { u: number; p: Product };
-    const ok = u === ctx.from.id && (p === 'goal' || p === 'map') && !!getUser(u);
-    await ctx.answerPreCheckoutQuery(ok, ok ? undefined : { error_message: 'Invoice is not valid' });
-  } catch {
-    await ctx.answerPreCheckoutQuery(false, { error_message: 'Invoice is not valid' });
-  }
-});
+/** Workers: Telegram присылает обновления на /bot, подпись — в заголовке с WEBHOOK_SECRET. */
+export function webhook(req: Request) {
+  return webhookCallback(getBot(), 'cloudflare-mod', { secretToken: config.webhookSecret || undefined })(req);
+}
 
-bot.on('message:successful_payment', async (ctx) => {
-  const sp = ctx.message.successful_payment;
-  const { u, p } = JSON.parse(sp.invoice_payload) as { u: number; p: Product };
-  recordPayment(sp.telegram_payment_charge_id, u, p, sp.total_amount);
-  if (p === 'goal') {
-    // путь на паузе посреди цикла — разовая оплата продолжает именно его; иначе — новая цель про запас
-    const row = getUser(u);
-    const d = row ? getJourney(row) : null;
-    if (row && d?.plan && !d.plan.pass && !access(row).mapActive) saveJourney(u, { ...d, plan: { ...d.plan, pass: true } });
-    else updateUser(u, { goal_passes: (row?.goal_passes ?? 0) + 1 });
-  }
-  if (p === 'map') {
-    const until = sp.subscription_expiration_date
-      ? new Date(sp.subscription_expiration_date * 1000)
-      : new Date(Date.now() + 30 * 24 * 3600 * 1000);
-    updateUser(u, { sub_until: until.toISOString() });
-  }
-  track(u, 'paid', { product: p, stars: sp.total_amount });
-  const lang = getUser(u)?.lang ?? 'en';
-  await ctx.reply(T[lang].paid[p], { reply_markup: new InlineKeyboard().webApp(T[lang].open, config.webAppUrl) });
-});
-
-export async function setupBot() {
+/** Node: бот опрашивает Telegram сам (long polling) — для запуска на своём компьютере или сервере. */
+export async function startPolling() {
   if (!config.botToken || !config.webAppUrl) {
     console.warn('BOT_TOKEN или WEBAPP_URL не заданы — бот не запускается, работает только API');
     return;
   }
-  await bot.api.setChatMenuButton({ menu_button: { type: 'web_app', text: T.ru.menu, web_app: { url: config.webAppUrl } } });
-  bot.catch((e) => console.error('bot error', e.error));
-  bot.start({ allowed_updates: ['message', 'pre_checkout_query'] });
+  // bot.start() снимает вебхук: для локального запуска нужен отдельный тестовый бот, не боевой
+  const b = getBot();
+  await b.api.setChatMenuButton({ menu_button: { type: 'web_app', text: T.ru.menu, web_app: { url: config.webAppUrl } } });
+  void b.start({ allowed_updates: ['message', 'pre_checkout_query'] });
   console.log('bot started');
 }
