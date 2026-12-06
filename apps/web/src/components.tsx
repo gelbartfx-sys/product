@@ -132,7 +132,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 export function Spinner({ label }: { label: string }) {
   return (
     <div className="spinner">
-      <Buddy size={72} mood="think" />
+      <Buddy size={110} mood="think" />
       {label && <span>{label}</span>}
     </div>
   );

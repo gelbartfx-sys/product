@@ -163,7 +163,7 @@ export function App() {
         <header className="topbar-wrap">
           <div className="topbar">
             <div className="brand">
-              <Buddy size={24} />
+              <Buddy size={26} head />
               <span>{t.appName}</span>
             </div>
             <div className="row gap">
