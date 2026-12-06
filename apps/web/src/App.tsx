@@ -156,7 +156,7 @@ export function App() {
       {shell(
         <main key={showOffer ? 'offer' : stage} className="view">
           {showOffer
-            ? <Offer onStart={() => { void api.event('offer_cta'); transition(1, () => setOffer(false)); }} />
+            ? <Offer onStart={() => transition(1, () => setOffer(false))} />
             : SCREENS[stage]()}
         </main>,
         <header className="topbar-wrap">

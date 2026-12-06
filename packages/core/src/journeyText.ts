@@ -147,16 +147,18 @@ export const TEST_BLOCKS = [
 
 export type TestBlockId = (typeof TEST_BLOCKS)[number]['id'];
 
+/** Мини-инсайт после блока: две выборки из ответов человека, связанные одной мыслью. */
+const low = (x: string) => (x ? x.charAt(0).toLowerCase() + x.slice(1) : x);
 export const INSIGHT: Record<Lang, Record<TestBlockId, (a: string, b: string) => string>> = {
   ru: {
-    abilities: (a, b) => `Твоя опора: ${a}. Ты уже подтвердил это на деле: ${b}. Это то, что другим даётся с трудом.`,
-    energy: (a, b) => `Тебя заряжает: ${a}. А силы забирает: ${b}. План построим так, чтобы сил было больше.`,
-    values: (a, b) => `Для тебя важно: ${a}. А двигает тебя: ${b}. Цель поставим так, чтобы она вела к этому.`,
+    abilities: (a, b) => `Тебе легко даётся: ${low(a)}. И люди уже ценят тебя ${low(b)}. Это и есть опора, на которой строится твой путь.`,
+    energy: (a, b) => `Силы прибавляются, ${low(a)}. А забирает их ${low(b)}. План построим так, чтобы первого было больше, а второго меньше.`,
+    values: (a, b) => `Прожить жизнь не зря для тебя значит: «${a}». А посвятить себя ты хочешь ${low(b)}. Цель поставим так, чтобы она вела к этому.`,
   },
   en: {
-    abilities: (a, b) => `Your foundation: ${a}. You have already proven it: ${b}. This is what others find hard.`,
-    energy: (a, b) => `What charges you: ${a}. What drains you: ${b}. We will build the plan to give you more strength.`,
-    values: (a, b) => `What matters to you: ${a}. What drives you: ${b}. We will set a goal that leads there.`,
+    abilities: (a, b) => `What comes easily to you: ${low(a)}. And people already value you for ${low(b)}. This is the foundation your path is built on.`,
+    energy: (a, b) => `You gain strength when: ${low(a)}. What drains it: ${low(b)}. We will build the plan to give you more of the first and less of the second.`,
+    values: (a, b) => `A life that mattered, for you, means: "${a}". And you want to devote yourself to ${low(b)}. We will set a goal that leads there.`,
   },
 };
 

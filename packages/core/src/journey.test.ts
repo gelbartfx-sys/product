@@ -61,6 +61,7 @@ test('после оплаты: цель → план → трекер, прог�
   d = run(d, { type: 'check', id: v1.plan.today[0].id, done: true }, c);
   const v2 = view(d, c);
   assert.ok('plan' in v2 && v2.plan && v2.plan.progress > 0);
+  assert.deepEqual(v2.plan.daysDone, [1]);
 
   // через неделю — недельная отметка; «тяжело» снижает нагрузку дальше
   const c8 = { ...c, today: '2026-12-08' };
@@ -72,6 +73,8 @@ test('после оплаты: цель → план → трекер, прог�
   assert.equal(v4.plan.weekDue, null);
   assert.equal(v4.plan.weeks[1].sessions, Math.max(1, before - 1));
   assert.equal(v4.plan.moodNow, 6);
+  assert.equal(v4.plan.daysDone.length, 8);
+  assert.deepEqual(v4.plan.moodLog.map((m) => m.mood), [5, 6]);
 
   // после 28 дней — итог и новый цикл
   const c29 = { ...c, today: '2026-12-29' };

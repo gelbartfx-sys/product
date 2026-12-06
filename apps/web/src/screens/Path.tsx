@@ -1,47 +1,82 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
-  DAYS, MINUTES, PROFILE_TEXT, questions,
-  type Answer, type JourneyView, type Level, type Load, type PlanWeek,
+  DAYS, MINUTES, PROFILE_TEXT, questions, sessionsFor,
+  type Answer, type JourneyView, type Level, type Load, type PlanWeek, type Profile,
 } from '@karta/core';
 import { api } from '../api';
 import { useApp, scrollTop } from '../ctx';
 import { Choice, Count, Icon, ListenButton, Ring, Scale, Sheet, Spinner, StepBar, Toggle, st } from '../components';
+import { Bars, Facts, Heat, Level3, Meter, Metric, Week7, WeekStrip } from '../viz';
 import { DEMO, haptic, tg } from '../tg';
 import { demoCreator } from '../demo';
 
 /*
- * «Мой путь» — один экран, который всегда показывает только текущий шаг:
- * профиль → тесты → результат → направление | оплата | цель → план → трекер → итог.
- * Каждый экран — одно действие и одна строка «зачем».
+ * «Мой путь» — один экран, который показывает текущий шаг:
+ * оффер → мост → профиль → тесты → карта → направление | оплата | цель → план → трекер → итог.
+ * На каждом шаге — показатели из реальных данных, у каждого блока есть подробный экран по касанию,
+ * и одно главное действие.
  */
 
 type WithResult = Extract<JourneyView, { result: unknown }>;
 type WithGoals = Extract<JourneyView, { goals: unknown }>;
 type WithPlan = Extract<WithGoals, { plan: unknown }>;
 type WithPreview = Extract<WithGoals, { preview: unknown }>;
+type Strength = WithResult['result']['strengths'][number];
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** «Собираем карту» показываем один раз — сразу после последнего теста, а не при каждом входе. */
 let justTested = false;
 
-/* ---------- 0. Оффер: повторяет обещание из ролика ---------- */
+/** Что будет в плане при выбранном уровне: занятий за 4 недели и минут в первую неделю. */
+function planTotals(p: Profile, level: Level) {
+  const loads = [0, 0, 0, 0];
+  const per = [1, 2, 3, 4].map((w) => sessionsFor(p, { level, loads }, w));
+  return { sessions: per.reduce((a, b) => a + b, 0), tasks: 8, minWeek: p.minutes * per[0] };
+}
+
+/** Самая длинная серия дней подряд с отметками. */
+function bestRun(days: number[]) {
+  let best = 0, cur = 0;
+  for (const v of days) { cur = v > 0 ? cur + 1 : 0; best = Math.max(best, cur); }
+  return best;
+}
+
+/* ---------- 0. Оффер и мост: согласованное обещание из ролика ---------- */
 
 export function Offer({ onStart }: { onStart: () => void }) {
   const { t } = useApp();
+  const [phase, setPhase] = useState<'offer' | 'bridge'>('offer');
   const o = t.offer;
+  const b = t.bridge;
+  if (phase === 'bridge') {
+    return (
+      <div key="bridge" className="screen offer">
+        <h1 className="tile-in" style={st(0)}>{b.title}</h1>
+        <p className="lead tile-in" style={st(1)}>{b.lead}</p>
+        <ol className="road">
+          {b.steps.map(([title, text, time], i) => (
+            <li key={title} className="tile-in" style={st(i + 2)}>
+              <span className="road-n">{i + 1}</span>
+              <span className="road-body"><b>{title}</b><span>{text}</span></span>
+              <span className="chip-time">{time}</span>
+            </li>
+          ))}
+        </ol>
+        <button className="btn primary wide tile-in" style={st(5)} onClick={() => { haptic(); onStart(); }}>{b.cta}</button>
+      </div>
+    );
+  }
   return (
-    <div className="screen offer">
+    <div key="offer" className="screen offer">
       <div className="hero-orb tile-in" style={st(0)}><span className="orb huge" /></div>
-      <span className="kicker center-k tile-in" style={st(1)}><span className="dot green" />{o.kicker}</span>
-      <h1 className="tile-in" style={st(2)}>{o.title}</h1>
-      <p className="lead tile-in" style={st(3)}>{o.lead}</p>
-      <ol className="road">
-        {o.steps.map((s, i) => (
-          <li key={s} className="tile-in" style={st(i + 4)}><span className="road-n">{i + 1}</span>{s}</li>
-        ))}
-      </ol>
-      <button className="btn primary wide tile-in" style={st(7)} onClick={() => { haptic(); onStart(); }}>{o.cta}</button>
-      <p className="note center tile-in" style={st(8)}>{o.note}</p>
+      <h1 className="tile-in" style={st(1)}>{o.title}</h1>
+      <p className="lead tile-in" style={st(2)}>{o.sub}</p>
+      <Facts items={o.facts.map(([v, l]) => [<Count key={l} value={v} />, l])} i0={3} />
+      <ul className="points">
+        {o.points.map((x, i) => <li key={x} className="tile-in" style={st(i + 6)}><Icon name="check" size={16} />{x}</li>)}
+      </ul>
+      <button className="btn primary wide tile-in" style={st(9)} onClick={() => { haptic(); void api.event('offer_cta'); setPhase('bridge'); scrollTop(); }}>{o.cta}</button>
+      <p className="note center tile-in" style={st(10)}>{o.note}</p>
     </div>
   );
 }
@@ -57,8 +92,9 @@ export function ProfileStep() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [p, setP] = useState<{ situation?: number; sphere?: number; minutes?: number; days?: number }>({});
-  const total = 6;
   const advance = () => { setTimeout(() => { setI((x) => x + 1); scrollTop(); }, 240); };
+  const w = t.profile.why;
+  const why = [t.profile.dateWhy, w.situation, w.sphere, w.minutes, w.days, w.mood][i];
 
   const saveDate = async () => {
     setBusy(true);
@@ -85,12 +121,12 @@ export function ProfileStep() {
 
   return (
     <div className="screen">
-      <StepBar i={1} labels={t.steps.setup} why={t.profile.why} />
-      <div className="dots">{Array.from({ length: total }, (_, n) => <span key={n} className={n <= i ? 'on' : ''} />)}</div>
+      <StepBar i={1} labels={t.steps.pre} why={why} />
+      <div className="dots">{Array.from({ length: 6 }, (_, n) => <span key={n} className={n <= i ? 'on' : ''} />)}</div>
       <div key={i}>
         {i === 0 && (
           <>
-            <h2 className="rise" style={st(0)}>{t.profile.dateQ}</h2>
+            <h2 className="rise" style={st(0)}>{t.profile.dateTitle}</h2>
             <div className="tile tile-in" style={st(1)}>
               <label className="field">
                 <span>{t.profile.date}</span>
@@ -113,7 +149,15 @@ export function ProfileStep() {
         )}
         {i === 5 && (
           <>
-            <h2 className="rise" style={st(0)}>{P.mood.q}</h2>
+            <section className="tile rhythm tile-in" style={st(0)}>
+              <span className="kicker"><Icon name="calendar" size={14} />{t.profile.rhythm}</span>
+              <Facts items={[
+                [<Count key="m" value={p.minutes ?? 0} />, t.profile.perDay],
+                [<Count key="d" value={p.days ?? 0} />, t.profile.perWeekDays],
+                [<Count key="w" value={(p.minutes ?? 0) * (p.days ?? 0)} />, t.profile.perWeek],
+              ]} i0={1} />
+            </section>
+            <h2 className="rise" style={st(4)}>{P.mood.q}</h2>
             <Scale lo={P.mood.lo} hi={P.mood.hi} onPick={async (mood) => {
               setBusy(true);
               await delay(200);
@@ -128,8 +172,27 @@ export function ProfileStep() {
   );
 }
 
-
 /* ---------- 2. Тесты: три блока по три вопроса, после блока — инсайт ---------- */
+
+function TestsHead({ answered, total, blocks, shown }: { answered: number; total: number; blocks: JourneyView['tests']; shown: number }) {
+  const { t } = useApp();
+  return (
+    <section className="tests-head tile-in" style={st(0)}>
+      <Ring pct={Math.round((answered / total) * 100)} size={46} />
+      <div className="th-body">
+        <span className="th-main">{t.tests.answered(answered, total)}</span>
+        <span className="muted">{t.tests.left(Math.ceil((total - answered) * 0.6))}</span>
+      </div>
+      <div className="th-blocks">
+        {blocks.map((b, n) => (
+          <span key={b.id} className={b.done ? 'th-b done' : n === shown ? 'th-b now' : 'th-b'} title={b.title}>
+            {b.done ? <Icon name="check" size={13} /> : n + 1}
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export function TestsStep() {
   const { t, state, act, hold } = useApp();
@@ -145,6 +208,8 @@ export function TestsStep() {
   const [draft, setDraft] = useState<Answer>({ selected: [] });
   const [busy, setBusy] = useState(false);
   const k = t.tests;
+  const total = v.tests.reduce((n, b) => n + b.questions.length, 0);
+  const answered = Object.keys(v.answers).length;
 
   const block = v.tests[shownBlock];
   const qIdx = block.questions.find((q) => !v.answers[q]);
@@ -190,31 +255,32 @@ export function TestsStep() {
     justTested = true;
     setBusy(false);
   };
+  const doneBlocks = v.tests.filter((b) => b.done).length;
 
   return (
     <div className="screen quiz">
-      <StepBar i={2} labels={t.steps.setup} why={block.why} />
-      <div className="dots">{v.tests.map((b, n) => <span key={b.id} className={b.done || n < shownBlock ? 'on' : n === shownBlock ? 'half' : ''} />)}</div>
+      <StepBar i={2} labels={t.steps.pre} why={block.why} />
+      <TestsHead answered={answered} total={total} blocks={v.tests} shown={shownBlock} />
       <div key={`${shownBlock}-${phase}-${qIdx}`}>
         {phase === 'intro' && (
           <>
-            <span className="kicker rise" style={st(0)}>{k.block(shownBlock + 1, v.tests.length)} · {k.meta}</span>
-            <h1 className="rise" style={st(1)}>{block.title}</h1>
-            <p className="lead rise" style={st(2)}>{block.why}</p>
-            <button className="btn primary wide tile-in" style={st(3)} onClick={() => { haptic(); setPhase('q'); }}>{k.start}</button>
+            <span className="kicker rise" style={st(1)}>{k.block(shownBlock + 1, v.tests.length)} · {k.meta}</span>
+            <h1 className="rise" style={st(2)}>{block.title}</h1>
+            <p className="lead rise" style={st(3)}>{block.why}</p>
+            <button className="btn primary wide tile-in" style={st(4)} onClick={() => { haptic(); setPhase('q'); }}>{k.start}</button>
           </>
         )}
         {phase === 'q' && q && (
           <>
-            <p className="muted rise" style={st(0)}>{k.q(posInBlock + 1, block.questions.length)}</p>
-            <h2 className="rise" style={st(1)}>{q.title}</h2>
-            <p className="lead rise" style={st(2)}>{q.prompt}</p>
-            <p className="note rise" style={st(3)}>{q.hint}{q.max ? ` ${k.max(q.max)}.` : ''}{q.top ? ` ${k.top(q.top)}.` : ''}</p>
+            <p className="muted rise" style={st(1)}>{k.progress(posInBlock + 1, block.questions.length)} · {block.title}</p>
+            <h2 className="rise" style={st(2)}>{q.title}</h2>
+            <p className="lead rise" style={st(3)}>{q.prompt}</p>
+            <p className="note rise" style={st(4)}>{q.hint}{q.max ? ` ${k.max(q.max)}.` : ''}{q.top ? ` ${k.top(q.top)}.` : ''}</p>
             <div className="options col">
               {q.options.map((o, i) => {
                 const on = draft.selected.includes(i);
                 return (
-                  <div key={i} className={on ? 'opt on row tile-in' : 'opt row tile-in'} style={st(i + 4)}>
+                  <div key={i} className={on ? 'opt on row tile-in' : 'opt row tile-in'} style={st(i + 5)}>
                     <button className="opt-text" onClick={() => toggle(i)}><span>{o}</span></button>
                     {q.top && on && <button className={draft.top?.includes(i) ? 'star on' : 'star'} onClick={() => toggleTop(i)} aria-label="top">★</button>}
                   </div>
@@ -229,14 +295,18 @@ export function TestsStep() {
           </>
         )}
         {phase === 'insight' && (
-          <section className="insight tile-in" style={st(0)}>
+          <section className="insight tile-in" style={st(1)}>
             <span className="kicker"><Icon name="spark" size={14} />{k.insight}</span>
             <p className="insight-text">{v.tests[shownBlock].insight}</p>
+            <div className="insight-meter">
+              <span className="muted">{k.blockDone(doneBlocks, v.tests.length)}</span>
+              <Meter value={doneBlocks} max={v.tests.length} />
+            </div>
             <button className="btn primary wide" onClick={() => {
               haptic();
               if (shownBlock < v.tests.length - 1) { setShownBlock(shownBlock + 1); setPhase('intro'); scrollTop(); }
               else { justTested = true; hold(null); }
-            }}>{shownBlock < v.tests.length - 1 ? k.cont : k.finish}</button>
+            }}>{shownBlock < v.tests.length - 1 ? k.nextBlock : k.toResult}</button>
           </section>
         )}
       </div>
@@ -244,7 +314,7 @@ export function TestsStep() {
   );
 }
 
-/* ---------- 3. Результат: «собираем карту» → три сильные стороны и зона роста ---------- */
+/* ---------- 3. Карта: «собираем» → показатели, сильные стороны и зона роста ---------- */
 
 function resultSpeech(v: WithResult) {
   return [
@@ -253,26 +323,98 @@ function resultSpeech(v: WithResult) {
   ].filter(Boolean).join('\n');
 }
 
-export function ResultCards({ v, i0 = 2 }: { v: WithResult; i0?: number }) {
+type Opened = { kind: 'strength'; n: number } | { kind: 'growth' };
+
+function StrengthDetail({ s, n }: { s: Strength; n: number }) {
   const { t } = useApp();
   return (
     <>
-      {v.result.strengths.map((s, n) => (
-        <section key={s.title} className="tile strength tile-in" style={st(i0 + n)}>
-          <span className="kicker"><span className="num-badge">{n + 1}</span>{t.result.strength(n + 1)}</span>
-          <h3>{s.title}</h3>
-          <p>{s.text}</p>
-          {s.echo && <p className="echo">{s.echo}</p>}
-          {s.apply && <p className="apply"><b>{t.result.apply}: </b>{s.apply}</p>}
+      <span className="kicker rise" style={st(1)}><span className="num-badge">{n + 1}</span>{t.result.strength(n + 1)}</span>
+      <p className="detail-lead rise" style={st(2)}>{s.text}</p>
+      {s.echo && (
+        <section className="tile tile-in" style={st(3)}>
+          <span className="kicker"><Icon name="eye" size={14} />{t.result.fromAnswers}</span>
+          <p className="echo">{s.echo}</p>
         </section>
-      ))}
-      <section className="tile growth tile-in" style={st(i0 + 3)}>
-        <span className="kicker"><Icon name="anchor" size={14} />{t.result.growth}</span>
-        <h3>{v.result.growth.title}</h3>
-        {v.result.growth.text ? <p>{v.result.growth.text}</p> : <p className="locked-line"><Icon name="lock" size={14} />{t.result.growthLocked}</p>}
-        {v.result.growth.tip && <p className="apply"><b>{t.result.tip}: </b>{v.result.growth.tip}</p>}
+      )}
+      <section className="tile tile-in" style={st(4)}>
+        <span className="kicker"><Icon name="bolt" size={14} />{t.result.apply}</span>
+        {s.apply ? <p>{s.apply}</p> : <p className="locked-line"><Icon name="lock" size={14} />{t.result.applyLocked}</p>}
       </section>
     </>
+  );
+}
+
+function GrowthDetail({ v }: { v: WithResult }) {
+  const { t } = useApp();
+  const g = v.result.growth;
+  return (
+    <>
+      <span className="kicker rise" style={st(1)}><Icon name="anchor" size={14} />{t.result.growth}</span>
+      {g.text ? <p className="detail-lead rise" style={st(2)}>{g.text}</p> : <p className="locked-line rise" style={st(2)}><Icon name="lock" size={14} />{t.result.growthLocked}</p>}
+      {g.tip && (
+        <section className="tile tile-in" style={st(3)}>
+          <span className="kicker"><Icon name="bolt" size={14} />{t.result.tip}</span>
+          <p>{g.tip}</p>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Карта: показатели и карточки; каждая карточка открывает подробный экран. */
+export function MapView({ v, i0 = 2 }: { v: WithResult; i0?: number }) {
+  const { t } = useApp();
+  const [pick, setPick] = useState<Opened | null>(null);
+  const prof = v.profile;
+  if (pick) {
+    const title = pick.kind === 'strength' ? v.result.strengths[pick.n].title : v.result.growth.title;
+    return (
+      <Sheet title={title} onClose={() => setPick(null)}>
+        {pick.kind === 'strength' ? <StrengthDetail s={v.result.strengths[pick.n]} n={pick.n} /> : <GrowthDetail v={v} />}
+      </Sheet>
+    );
+  }
+  const answered = Object.keys(v.answers).length;
+  return (
+    <>
+      <Facts i0={i0} items={[
+        [`${answered}/9`, t.result.m.answers],
+        [<Count key="s" value={v.result.strengths.length} />, t.result.m.strengths],
+        [<Count key="w" value={prof ? prof.minutes * prof.days : 0} />, t.result.m.week],
+        [`${prof?.mood ?? 0}/10`, t.result.m.mood],
+      ]} />
+      {v.result.strengths.map((s, n) => (
+        <button key={s.title} className="card strength tile-in" style={st(i0 + 4 + n)} onClick={() => { haptic(); setPick({ kind: 'strength', n }); }}>
+          <span className="kicker"><span className="num-badge">{n + 1}</span>{t.result.strength(n + 1)}<span className="go">›</span></span>
+          <h3>{s.title}</h3>
+          <p className="clamp">{s.text}</p>
+          <span className="card-foot">
+            {s.echo && <span className="chip"><Icon name="eye" size={12} />{t.result.fromAnswers}</span>}
+            <span className={s.apply ? 'chip mint' : 'chip'}><Icon name={s.apply ? 'bolt' : 'lock'} size={12} />{t.result.apply}</span>
+          </span>
+        </button>
+      ))}
+      <button className="card growth tile-in" style={st(i0 + 7)} onClick={() => { haptic(); setPick({ kind: 'growth' }); }}>
+        <span className="kicker"><Icon name="anchor" size={14} />{t.result.growth}<span className="go">›</span></span>
+        <h3>{v.result.growth.title}</h3>
+        {v.result.growth.text ? <p className="clamp">{v.result.growth.text}</p> : <p className="locked-line"><Icon name="lock" size={14} />{t.result.growthLocked}</p>}
+      </button>
+    </>
+  );
+}
+
+function Building() {
+  const { t } = useApp();
+  return (
+    <div className="building">
+      <Spinner label={t.building.title} />
+      <ul className="build-lines">
+        {t.building.lines.map((l, i) => (
+          <li key={l} className="rise" style={{ animationDelay: `${i * 380}ms` }}><Icon name="check" size={14} />{l}</li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -283,24 +425,24 @@ export function ResultStep() {
   useEffect(() => {
     justTested = false;
     if (!building) return;
-    const id = setTimeout(() => setBuilding(false), 1800);
+    const id = setTimeout(() => setBuilding(false), 1900);
     return () => clearTimeout(id);
   }, [building]);
   if (building) {
     return (
       <div className="screen">
-        <StepBar i={3} labels={t.steps.setup} why={t.building.sub} />
-        <div className="building"><Spinner label={t.building.title} /></div>
+        <StepBar i={3} labels={t.steps.pre} why={t.building.sub} />
+        <Building />
       </div>
     );
   }
   return (
     <div className="screen">
-      <StepBar i={3} labels={t.steps.setup} why={t.result.lead} />
+      <StepBar i={3} labels={t.steps.pre} why={t.result.lead} />
       <h1 className="rise" style={st(0)}>{t.result.title}</h1>
       <ListenButton text={resultSpeech(v)} />
-      <ResultCards v={v} />
-      <button className="btn primary wide tile-in" style={st(6)} onClick={() => { haptic(); void act({ type: 'resultSeen' }); }}>{t.result.next}</button>
+      <MapView v={v} />
+      <button className="btn primary wide tile-in" style={st(10)} onClick={() => { haptic(); void act({ type: 'resultSeen' }); }}>{t.result.next}</button>
     </div>
   );
 }
@@ -311,41 +453,54 @@ export function DirectionStep() {
   const { t, state, buy } = useApp();
   const v = state.journey as WithResult;
   const d = t.direction;
+  const pw = t.paywall;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const [showResult, setShowResult] = useState(false);
+  const [showMap, setShowMap] = useState(false);
   useEffect(() => { void api.event('paywall_view', { product: 'map' }); }, []);
-  if (showResult) {
+  if (showMap) {
     return (
-      <Sheet title={t.result.title} onClose={() => setShowResult(false)}>
-        <ResultCards v={v} i0={1} />
+      <Sheet title={t.result.title} onClose={() => setShowMap(false)}>
+        <MapView v={v} i0={1} />
       </Sheet>
     );
   }
   const onBuy = async () => {
-    if (!tg && !DEMO) return setMsg(d.disabled);
+    if (!tg && !DEMO) return setMsg(pw.disabled);
     setBusy(true);
     haptic();
     const ok = await buy();
     setBusy(false);
-    if (!ok) setMsg(d.failed);
+    if (!ok) setMsg(pw.failed);
   };
+  const tot = v.profile ? planTotals(v.profile, 'medium') : null;
   return (
     <div className="screen">
       <section className="direction tile-in" style={st(0)}>
         <span className="kicker"><Icon name="compass" size={14} />{d.kicker}</span>
-        <h2>{d.title}</h2>
         <p className="direction-text">{v.direction}</p>
       </section>
-      <div className="receipt tile-in" style={st(1)}>
+      {tot && (
+        <>
+          <p className="q-small rise" style={st(1)}>{d.preview}</p>
+          <Facts i0={2} items={[
+            [<Count key="w" value={4} />, t.m.weeks],
+            [<Count key="s" value={tot.sessions} />, t.m.sessions],
+            [<Count key="t" value={tot.tasks} />, t.m.tasks],
+            [<Count key="m" value={tot.minWeek} />, t.m.minWeek],
+          ]} />
+        </>
+      )}
+      <div className="receipt tile-in" style={st(6)}>
+        <h2>{pw.title}</h2>
         <p className="r-lead">{d.lead}</p>
-        <ul className="r-items">{d.items.map((x, n) => <li key={x} className="rise" style={st(n + 2)}>{x}</li>)}</ul>
-        <div className="r-total"><span>{d.month}</span><strong><Count value={state.price} /> ⭐</strong></div>
-        <button className="btn primary wide" disabled={busy} onClick={onBuy}>{d.buy}</button>
-        {DEMO && !msg && <p className="r-note">{d.demo}</p>}
+        <ul className="r-items">{pw.items.map((x, n) => <li key={x} className="rise" style={st(n + 7)}>{x}</li>)}</ul>
+        <div className="r-total"><span>{pw.month}</span><strong><Count value={state.price} /> ⭐</strong></div>
+        <button className="btn primary wide" disabled={busy} onClick={onBuy}>{pw.buy}</button>
+        {DEMO && !msg && <p className="r-note">{pw.demo}</p>}
         {msg && <p className="r-note">{msg}</p>}
       </div>
-      <button className="btn ghost wide tile-in" style={st(3)} onClick={() => { haptic(); setShowResult(true); }}>{t.track.resultLink}</button>
+      <button className="btn ghost wide tile-in" style={st(8)} onClick={() => { haptic(); setShowMap(true); }}>{d.back}</button>
     </div>
   );
 }
@@ -360,13 +515,16 @@ function BeforeAfter({ v }: { v: JourneyView }) {
     <section className="tile before-after tile-in" style={st(0)}>
       <span className="kicker"><Icon name="check" size={14} />{t.review.beforeAfter}</span>
       <p className="ba-goal">{last.goal}</p>
-      <div className="ba-row">
-        <div><span className="m-label">{t.track.progress}</span><span className="m-value"><Count value={`${last.progress}%`} /></span></div>
-        <div><span className="m-label">{t.review.moodQ.replace('?', '')}</span><span className="m-value">{last.moodFrom} → {last.moodTo}</span></div>
-      </div>
+      <Facts items={[
+        [`${last.progress}%`, t.track.progress],
+        [`${last.moodFrom} → ${last.moodTo}`, t.track.mood],
+        [t.review.ach[last.achieved], t.review.achieved.replace('?', '')],
+      ]} />
     </section>
   );
 }
+
+const LEVEL_N: Record<Level, number> = { light: 1, medium: 2, ambitious: 3 };
 
 export function GoalStep({ onDone }: { onDone?: () => void }) {
   const { t, state, act } = useApp();
@@ -375,6 +533,7 @@ export function GoalStep({ onDone }: { onDone?: () => void }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const g = t.goal;
+  const prof = v.profile!;
   const choose = async (level: Level) => {
     haptic();
     setBusy(true);
@@ -384,25 +543,33 @@ export function GoalStep({ onDone }: { onDone?: () => void }) {
   };
   return (
     <div className="screen">
-      <StepBar i={1} labels={t.steps.after} why={g.why} />
+      <StepBar i={1} labels={t.steps.post} why={g.why} />
       <BeforeAfter v={v} />
       <h1 className="rise" style={st(1)}>{g.title}</h1>
-      <p className="lead rise" style={st(2)}>{g.lead}</p>
+      <p className="lead rise" style={st(2)}>{g.lead(prof.minutes, prof.days)}</p>
       <p className="note rise" style={st(3)}>{v.direction}</p>
-      {v.goals.map((o, n) => (
-        <section key={o.level} className={open === o.level ? 'goal-card on tile-in' : 'goal-card tile-in'} style={st(n + 4)}
-          onClick={() => { if (open !== o.level) { haptic(); setOpen(o.level); setText(''); } }}>
-          <span className={`lvl lvl-${o.level}`}>{g.levels[o.level]}</span>
-          <h3>{o.text}</h3>
-          <p className="crit"><Icon name="target" size={14} />{g.criterion}: {o.criterion}</p>
-          {open === o.level && (
-            <div className="goal-open rise">
-              <input className="own" placeholder={g.edit} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} onClick={(e) => e.stopPropagation()} />
-              <button className="btn primary wide" disabled={busy} onClick={(e) => { e.stopPropagation(); void choose(o.level); }}>{g.choose}</button>
-            </div>
-          )}
-        </section>
-      ))}
+      {v.goals.map((o, n) => {
+        const tot = planTotals(prof, o.level);
+        return (
+          <section key={o.level} className={open === o.level ? 'goal-card on tile-in' : 'goal-card tile-in'} style={st(n + 4)}
+            onClick={() => { if (open !== o.level) { haptic(); setOpen(o.level); setText(''); } }}>
+            <span className="goal-top"><span className={`lvl lvl-${o.level}`}>{g.levels[o.level]}</span><Level3 n={LEVEL_N[o.level]} /></span>
+            <h3>{o.text}</h3>
+            <p className="crit"><Icon name="target" size={14} />{g.criterion}: {o.criterion}</p>
+            <span className="goal-stats">
+              <span><b>{tot.sessions}</b> {t.m.sessions}</span>
+              <span><b>{tot.tasks}</b> {t.m.tasks}</span>
+              <span><b>{tot.minWeek}</b> {t.m.minWeek}</span>
+            </span>
+            {open === o.level && (
+              <div className="goal-open rise">
+                <input className="own" placeholder={g.own} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} onClick={(e) => e.stopPropagation()} />
+                <button className="btn primary wide" disabled={busy} onClick={(e) => { e.stopPropagation(); void choose(o.level); }}>{g.cta}</button>
+              </div>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -423,13 +590,14 @@ function Weeks({ weeks, current }: { weeks: PlanWeek[]; current?: number }) {
               <span className={current === w.n ? 'week-n now' : 'week-n'}>{w.n}</span>
               <span className="week-body">
                 <span className="week-focus">{w.focus}</span>
-                <span className="week-sub">{t.plan.perWeek(w.sessions)}{current ? ` · ${done}/${total}` : ''}</span>
+                <span className="week-sub">{t.plan.sessions(w.sessions)} · {w.tasks.length} {t.m.tasks}{current ? ` · ${done}/${total}` : ''}</span>
+                {current !== undefined && <Meter value={done} max={total} tone={current === w.n ? 'accent' : 'mint'} />}
               </span>
               <span className="go" aria-hidden>{open === w.n ? '–' : '+'}</span>
             </button>
             {open === w.n && (
               <ul className="week-items">
-                <li><Icon name="flame" size={14} />{w.session} · {t.plan.perWeek(w.sessions)}</li>
+                <li className={w.sessionsDone >= w.sessions ? 'done' : ''}><Icon name="flame" size={14} />{w.session} · {t.plan.sessions(w.sessions)}{current ? ` · ${w.sessionsDone}/${w.sessions}` : ''}</li>
                 {w.tasks.map((x) => <li key={x.id} className={x.done ? 'done' : ''}><Icon name={x.done ? 'check' : 'spark'} size={14} />{x.text}</li>)}
               </ul>
             )}
@@ -440,47 +608,182 @@ function Weeks({ weeks, current }: { weeks: PlanWeek[]; current?: number }) {
   );
 }
 
+function weekTotals(weeks: PlanWeek[], minutes: number) {
+  return {
+    sessions: weeks.reduce((a, w) => a + w.sessions, 0),
+    tasks: weeks.reduce((a, w) => a + w.tasks.length, 0),
+    minWeek: minutes * (weeks[0]?.sessions ?? 0),
+  };
+}
+
 export function PlanStep() {
   const { t, state, act } = useApp();
   const v = state.journey as WithPreview;
   const [busy, setBusy] = useState(false);
   const [other, setOther] = useState(false);
   if (other) return <GoalStep onDone={() => { setOther(false); scrollTop(); }} />;
+  const tot = v.preview ? weekTotals(v.preview, v.profile!.minutes) : null;
   return (
     <div className="screen">
-      <StepBar i={2} labels={t.steps.after} why={t.plan.why} />
+      <StepBar i={2} labels={t.steps.post} why={t.plan.why} />
       <section className="goal-summary tile-in" style={st(0)}>
-        <span className="kicker"><Icon name="target" size={14} />{t.goal.levels[v.goal!.level]}</span>
+        <span className="goal-top"><span className={`lvl lvl-${v.goal!.level}`}>{t.goal.levels[v.goal!.level]}</span><Level3 n={LEVEL_N[v.goal!.level]} /></span>
         <h2>{v.goal!.text}</h2>
-        <p className="crit">{t.goal.criterion}: {v.goal!.criterion}</p>
-        <button className="pill" onClick={() => { haptic(); setOther(true); }}>{t.goal.other}</button>
+        <p className="crit"><Icon name="target" size={14} />{t.goal.criterion}: {v.goal!.criterion}</p>
+        <button className="pill" onClick={() => { haptic(); setOther(true); }}>{t.goal.change}</button>
       </section>
-      <h3 className="rise" style={st(1)}>{t.plan.title}</h3>
+      {tot && (
+        <Facts i0={1} items={[
+          [<Count key="w" value={4} />, t.m.weeks],
+          [<Count key="s" value={tot.sessions} />, t.m.sessions],
+          [<Count key="t" value={tot.tasks} />, t.m.tasks],
+          [<Count key="m" value={tot.minWeek} />, t.m.minWeek],
+        ]} />
+      )}
+      <h3 className="rise" style={st(5)}>{t.plan.title}</h3>
+      <p className="note rise" style={st(5)}>{t.plan.lead}</p>
       {v.preview && <Weeks weeks={v.preview} />}
-      <button className="btn primary wide tile-in" style={st(6)} disabled={busy} onClick={async () => { haptic('success'); setBusy(true); await act({ type: 'start' }); setBusy(false); }}>{t.plan.start}</button>
+      <button className="btn primary wide tile-in" style={st(7)} disabled={busy} onClick={async () => { haptic('success'); setBusy(true); await act({ type: 'start' }); setBusy(false); }}>{t.plan.start}</button>
     </div>
   );
 }
 
-/* ---------- 7. Трекер: цель, путь к ней, шаги на сегодня ---------- */
+/* ---------- 7. Трекер: цель, показатели, шаги на сегодня; каждый блок открывается подробно ---------- */
 
 function WeekCheck({ week }: { week: number }) {
   const { t, act } = useApp();
   const [mood, setMood] = useState<number>();
   const [load, setLoad] = useState<Load>();
   const loads: Load[] = ['easy', 'ok', 'hard'];
+  const w = t.weekly;
   return (
-    <section className="tile weekcheck tile-in" style={st(1)}>
-      <span className="kicker"><Icon name="calendar" size={14} />{t.track.weekTitle(week)}</span>
-      <p className="muted-strong">{t.track.weekLead}</p>
-      <p className="q-small">{t.track.moodQ}</p>
-      <Scale value={mood} onPick={setMood} lo={t.moodLo} hi={t.moodHi} />
-      <p className="q-small">{t.track.loadQ}</p>
+    <section className="tile weekcheck tile-in" style={st(2)}>
+      <span className="kicker"><Icon name="calendar" size={14} />{w.title(week)}</span>
+      <p className="muted-strong">{w.lead}</p>
+      <p className="q-small">{w.mood}</p>
+      <Scale value={mood} onPick={setMood} lo={t.scale.lo} hi={t.scale.hi} />
+      <p className="q-small">{w.load}</p>
       <div className="seg">
-        {loads.map((l) => <button key={l} className={load === l ? 'seg-b on' : 'seg-b'} onClick={() => { haptic(); setLoad(l); }}>{t.track.loads[l]}</button>)}
+        {loads.map((l) => <button key={l} className={load === l ? 'seg-b on' : 'seg-b'} onClick={() => { haptic(); setLoad(l); }}>{w.loads[l]}</button>)}
       </div>
-      <button className="btn primary wide" disabled={!mood || !load} onClick={() => { haptic('success'); void act({ type: 'week', mood: mood!, load: load! }); }}>{t.track.weekSave}</button>
+      <button className="btn primary wide" disabled={!mood || !load} onClick={() => { haptic('success'); void act({ type: 'week', mood: mood!, load: load! }); }}>{w.cta}</button>
     </section>
+  );
+}
+
+type Detail = 'progress' | 'streak' | 'sessions' | 'tasks' | 'mood' | 'plan' | 'map';
+
+function TrackDetail({ kind, v }: { kind: Detail; v: WithPlan }) {
+  const { t } = useApp();
+  const p = v.plan;
+  const d = t.track.d;
+  const wl = p.weeks.map((w) => t.track.weekShort(w.n));
+  if (kind === 'plan') return <Weeks weeks={p.weeks} current={p.week} />;
+  if (kind === 'map') return <MapView v={v} i0={1} />;
+  if (kind === 'progress') {
+    return (
+      <>
+        <section className="tile detail-hero tile-in" style={st(1)}>
+          <Ring pct={p.progress} size={84} />
+          <div className="gh-body">
+            <span className="mt-value big"><Count value={`${p.progress}%`} /></span>
+            <span className="muted">{t.track.units(p.unitsDone, p.unitsTotal)} · {t.track.day(p.day)}</span>
+          </div>
+        </section>
+        <p className="crit rise" style={st(2)}><Icon name="target" size={14} />{t.track.criterion}: {p.criterion}</p>
+        <section className="tile tile-in" style={st(3)}>
+          <p className="note">{d.progressLead}</p>
+          <Bars tall now={p.week - 1} labels={wl}
+            done={p.weeks.map((w) => w.sessionsDone + w.tasks.filter((x) => x.done).length)}
+            planned={p.weeks.map((w) => w.sessions + w.tasks.length)} />
+          <Legend />
+        </section>
+      </>
+    );
+  }
+  if (kind === 'streak') {
+    const active = p.daysDone.filter((x) => x > 0).length;
+    return (
+      <>
+        <Facts i0={1} items={[
+          [<Count key="s" value={p.streak} />, t.track.streakSub(p.streak)],
+          [<Count key="b" value={bestRun(p.daysDone)} />, d.best],
+          [<Count key="a" value={active} />, d.activeDays],
+        ]} />
+        <section className="tile tile-in" style={st(4)}>
+          <span className="kicker"><Icon name="calendar" size={14} />{d.calendar}</span>
+          <Heat days={p.daysDone} />
+          <p className="note">{d.calLead}</p>
+        </section>
+      </>
+    );
+  }
+  if (kind === 'sessions') {
+    return (
+      <>
+        <Facts i0={1} items={[
+          [`${p.sessionsDone}/${p.weeks.reduce((a, w) => a + w.sessions, 0)}`, t.m.sessions],
+          [<Count key="m" value={p.minutes} />, t.profile.perDay],
+        ]} />
+        <section className="tile tile-in" style={st(3)}>
+          <p className="note">{d.sessionsLead}</p>
+          <Bars tall now={p.week - 1} labels={wl} done={p.weeks.map((w) => w.sessionsDone)} planned={p.weeks.map((w) => w.sessions)} />
+          <Legend />
+        </section>
+        <ul className="plain-list">
+          {p.weeks.map((w, n) => <li key={w.n} className="rise" style={st(n + 4)}><span className="week-n small">{w.n}</span>{w.session}<span className="muted">{w.sessionsDone}/{w.sessions}</span></li>)}
+        </ul>
+      </>
+    );
+  }
+  if (kind === 'tasks') {
+    const all = p.weeks.flatMap((w) => w.tasks.map((x) => ({ ...x, week: w.n })));
+    return (
+      <>
+        <section className="tile tile-in" style={st(1)}>
+          <span className="mt-value">{p.tasksDone}<small>/{all.length}</small></span>
+          <Meter value={p.tasksDone} max={all.length} tone="amber" />
+          <p className="note">{d.tasksLead}</p>
+        </section>
+        <ul className="plain-list">
+          {all.map((x, n) => (
+            <li key={x.id} className={x.done ? 'done rise' : 'rise'} style={st(n + 2)}>
+              <Icon name={x.done ? 'check' : 'spark'} size={14} />{x.text}<span className="muted">{t.track.weekShort(x.week)}</span>
+            </li>
+          ))}
+        </ul>
+      </>
+    );
+  }
+  // самочувствие по неделям
+  const labels = p.moodLog.map((m) => (m.week === 0 ? d.start : t.track.weekShort(m.week)));
+  return (
+    <>
+      <Facts i0={1} items={[
+        [p.moodFrom, d.start],
+        [p.moodNow, t.track.now],
+        [`${p.moodNow - p.moodFrom >= 0 ? '+' : ''}${p.moodNow - p.moodFrom}`, t.review.beforeAfter],
+      ]} />
+      <section className="tile tile-in" style={st(4)}>
+        <p className="note">{d.moodLead}</p>
+        <Bars tall labels={labels} done={p.moodLog.map((m) => m.mood)} />
+      </section>
+      <ul className="plain-list">
+        {p.moodLog.filter((m) => m.load).map((m, n) => (
+          <li key={m.week} className="rise" style={st(n + 5)}><span className="week-n small">{m.week}</span>{t.weekly.loads[m.load!]}<span className="muted">{m.mood}/10</span></li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Legend() {
+  const { t } = useApp();
+  return (
+    <div className="legend">
+      <span><i className="lg done" />{t.track.d.done}</span>
+      <span><i className="lg plan" />{t.track.d.planned}</span>
+    </div>
   );
 }
 
@@ -488,40 +791,63 @@ export function TrackStep() {
   const { t, state, act } = useApp();
   const v = state.journey as WithPlan;
   const p = v.plan;
-  const [sheet, setSheet] = useState<'plan' | 'result' | null>(null);
-  if (sheet === 'plan') return <Sheet title={t.plan.title} onClose={() => setSheet(null)}><Weeks weeks={p.weeks} current={p.week} /></Sheet>;
-  if (sheet === 'result') return <Sheet title={t.result.title} onClose={() => setSheet(null)}><ResultCards v={v} i0={1} /></Sheet>;
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const tr = t.track;
+  const titles: Record<Detail, string> = {
+    progress: tr.progress, streak: tr.streak, sessions: tr.sessions, tasks: tr.tasks, mood: tr.mood, plan: tr.myPlan, map: t.result.title,
+  };
+  if (detail) return <Sheet title={titles[detail]} onClose={() => setDetail(null)}><TrackDetail kind={detail} v={v} /></Sheet>;
+
   const allDone = p.today.length > 0 && p.today.every((x) => x.done);
+  const sessionsTotal = p.weeks.reduce((a, w) => a + w.sessions, 0);
+  const tasksTotal = p.weeks.reduce((a, w) => a + w.tasks.length, 0);
+  const fills = p.weeks.map((w) => (w.sessionsDone + w.tasks.filter((x) => x.done).length) / Math.max(1, w.sessions + w.tasks.length));
+  const open = (k: Detail) => () => setDetail(k);
   return (
     <div className="screen">
-      <section className="goal-head tile-in" style={st(0)}>
-        <Ring pct={p.progress} size={64} />
-        <div className="gh-body">
-          <span className="m-label">{t.track.progress} · <Count value={`${p.progress}%`} /></span>
-          <h2>{p.goal}</h2>
-          <span className="muted">{t.track.day(p.day)}{p.streak ? ` · 🔥 ${t.track.streak(p.streak)}` : ''}</span>
-        </div>
-      </section>
+      <button className="goal-head tile-in" style={st(0)} onClick={() => { haptic(); setDetail('progress'); }}>
+        <Ring pct={p.progress} size={68} />
+        <span className="gh-body">
+          <span className="m-label">{tr.progress} · <Count value={`${p.progress}%`} /></span>
+          <span className="gh-goal">{p.goal}</span>
+          <span className="muted">{tr.day(p.day)} · {tr.units(p.unitsDone, p.unitsTotal)}</span>
+        </span>
+        <span className="go">›</span>
+      </button>
+      <WeekStrip fills={fills} now={p.week} labels={p.weeks.map((w) => tr.weekShort(w.n))} onClick={open('plan')} />
       {p.weekDue && <WeekCheck week={p.weekDue} />}
-      <section className="tile tile-in" style={st(2)}>
-        <div className="list-head"><span>{t.track.today}</span></div>
-        {p.today.length === 0 && <p className="note">{t.track.rest}</p>}
+      <section className="tile tile-in" style={st(3)}>
+        <div className="list-head"><span>{tr.today}</span><span className="muted">{p.today.filter((x) => x.done).length}/{p.today.length}</span></div>
+        {p.today.length === 0 && <p className="note">{tr.rest}</p>}
         {p.today.map((x, n) => (
-          <div key={x.id} className={x.done ? 'todo-row done rise' : 'todo-row rise'} style={st(n + 2)}
+          <div key={x.id} className={x.done ? 'todo-row done rise' : 'todo-row rise'} style={st(n + 3)}
             onClick={() => { haptic(x.done ? 'light' : 'success'); void act({ type: 'check', id: x.id, done: !x.done }); }}>
             <span className="todo-body">
-              <span className="todo-kind">{x.kind === 'session' ? t.track.session : t.track.task}</span>
+              <span className="todo-kind">{x.kind === 'session' ? tr.session : tr.task}</span>
               <span className="todo-text">{x.text}</span>
             </span>
             <Toggle on={x.done} label={x.text} onChange={() => undefined} />
           </div>
         ))}
-        {allDone && <p className="note center">{t.track.allDone}</p>}
+        {allDone && <p className="note center">{tr.allDone}</p>}
       </section>
-      <p className="note center tile-in" style={st(3)}>{t.track.mood(p.moodFrom, p.moodNow)}</p>
-      <div className="links tile-in" style={st(4)}>
-        <button className="link-row" onClick={() => { haptic(); setSheet('plan'); }}><Icon name="calendar" size={16} />{t.track.planLink}<span className="go">›</span></button>
-        <button className="link-row" onClick={() => { haptic(); setSheet('result'); }}><Icon name="spark" size={16} />{t.track.resultLink}<span className="go">›</span></button>
+      <div className="metrics">
+        <Metric i={4} icon="flame" tone="amber" label={tr.streak} value={<Count value={p.streak} />} sub={tr.streakSub(p.streak)} onOpen={open('streak')}>
+          <Week7 days={p.daysDone} />
+        </Metric>
+        <Metric i={5} icon="bolt" tone="accent" label={tr.sessions} value={<>{p.sessionsDone}<small>/{sessionsTotal}</small></>} onOpen={open('sessions')}>
+          <Bars now={p.week - 1} labels={p.weeks.map((w) => String(w.n))} done={p.weeks.map((w) => w.sessionsDone)} planned={p.weeks.map((w) => w.sessions)} />
+        </Metric>
+        <Metric i={6} icon="check" tone="mint" label={tr.tasks} value={<>{p.tasksDone}<small>/{tasksTotal}</small></>} onOpen={open('tasks')}>
+          <Meter value={p.tasksDone} max={tasksTotal} tone="amber" />
+        </Metric>
+        <Metric i={7} icon="sun" tone="amber" label={tr.mood} value={<>{p.moodNow}<small>/10</small></>} sub={tr.moodSub(p.moodFrom, p.moodNow)} onOpen={open('mood')}>
+          <Meter value={p.moodNow} max={10} />
+        </Metric>
+      </div>
+      <div className="links tile-in" style={st(8)}>
+        <button className="link-row" onClick={() => { haptic(); setDetail('plan'); }}><Icon name="calendar" size={16} />{tr.myPlan}<span className="go">›</span></button>
+        <button className="link-row" onClick={() => { haptic(); setDetail('map'); }}><Icon name="spark" size={16} />{tr.myMap}<span className="go">›</span></button>
       </div>
     </div>
   );
@@ -532,29 +858,37 @@ export function TrackStep() {
 export function ReviewStep() {
   const { t, state, act } = useApp();
   const v = state.journey as WithPlan;
+  const p = v.plan;
   const [achieved, setAchieved] = useState<'yes' | 'partly' | 'no'>();
   const [mood, setMood] = useState<number>();
   const r = t.review;
   const opts: ('yes' | 'partly' | 'no')[] = ['yes', 'partly', 'no'];
+  const facts: [ReactNode, string][] = [
+    [<Count key="p" value={`${p.progress}%`} />, t.track.progress],
+    [`${p.sessionsDone}/${p.weeks.reduce((a, w) => a + w.sessions, 0)}`, t.m.sessions],
+    [`${p.tasksDone}/${p.weeks.reduce((a, w) => a + w.tasks.length, 0)}`, t.m.tasks],
+    [`${p.moodFrom} → ${mood ?? p.moodNow}`, t.track.mood],
+  ];
   return (
     <div className="screen">
       <section className="goal-head tile-in" style={st(0)}>
-        <Ring pct={v.plan.progress} size={64} />
-        <div className="gh-body">
-          <span className="m-label">{t.track.progress} · {v.plan.progress}%</span>
-          <h2>{r.title}</h2>
-          <span className="muted">{v.plan.goal}</span>
-        </div>
+        <Ring pct={p.progress} size={68} />
+        <span className="gh-body">
+          <span className="m-label">{r.beforeAfter}</span>
+          <span className="gh-goal">{r.title}</span>
+          <span className="muted">{p.goal}</span>
+        </span>
       </section>
-      <p className="lead rise" style={st(1)}>{r.lead}</p>
-      <p className="q-small rise" style={st(2)}>{r.achievedQ}</p>
-      <div className="seg tile-in" style={st(3)}>
-        {opts.map((o) => <button key={o} className={achieved === o ? 'seg-b on' : 'seg-b'} onClick={() => { haptic(); setAchieved(o); }}>{r.achieved[o]}</button>)}
+      <Facts i0={1} items={facts} />
+      <p className="lead rise" style={st(5)}>{r.lead}</p>
+      <p className="q-small rise" style={st(5)}>{r.achieved}</p>
+      <div className="seg tile-in" style={st(6)}>
+        {opts.map((o) => <button key={o} className={achieved === o ? 'seg-b on' : 'seg-b'} onClick={() => { haptic(); setAchieved(o); }}>{r.ach[o]}</button>)}
       </div>
-      <p className="q-small rise" style={st(4)}>{r.moodQ}</p>
-      <Scale value={mood} onPick={setMood} lo={t.moodLo} hi={t.moodHi} />
-      <button className="btn primary wide tile-in" style={st(6)} disabled={!achieved || !mood}
-        onClick={() => { haptic('success'); void act({ type: 'review', achieved: achieved!, mood: mood! }); }}>{r.submit}</button>
+      <p className="q-small rise" style={st(7)}>{r.mood}</p>
+      <Scale value={mood} onPick={setMood} lo={t.scale.lo} hi={t.scale.hi} />
+      <button className="btn primary wide tile-in" style={st(8)} disabled={!achieved || !mood}
+        onClick={() => { haptic('success'); void act({ type: 'review', achieved: achieved!, mood: mood! }); }}>{r.cta}</button>
     </div>
   );
 }

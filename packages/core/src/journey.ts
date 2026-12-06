@@ -136,7 +136,7 @@ function insight(d: JourneyData, id: TestBlockId, lang: Lang): string | undefine
   if (!b.questions.every((q) => d.answers[q])) return undefined;
   const pair: Record<TestBlockId, [number, number]> = { abilities: [0, 5], energy: [2, 7], values: [3, 8] };
   const [q1, q2] = pair[id];
-  return INSIGHT[lang][id](lower(picks(d, q1, lang, 1)[0]), lower(picks(d, q2, lang, 1)[0]));
+  return INSIGHT[lang][id](picks(d, q1, lang, 1)[0] ?? '', picks(d, q2, lang, 1)[0] ?? '');
 }
 
 /** Строка «ты и сам это отметил» под сильной стороной — связывает расчёт с ответами. */
@@ -272,6 +272,12 @@ export function view(d: JourneyData, c: Ctx) {
   const week = Math.min(4, Math.floor((day - 1) / 7) + 1);
   const moods = [d.profile.mood, ...d.weeks.map((w) => w.mood)];
   const sessionsDone = weeks.reduce((n, w) => n + w.sessionsDone, 0);
+  // для подробных экранов: отметки по дням цикла и самочувствие по неделям
+  const daysDone = Array.from({ length: day }, (_, i) => d.checks.filter((x) => dayIndex(plan.startDate, x.date) === i).length);
+  const moodLog = [
+    { week: 0, mood: d.profile.mood, load: null as Load | null },
+    ...[...d.weeks].sort((a, b) => a.week - b.week).map((w) => ({ week: w.week, mood: w.mood, load: w.load as Load | null })),
+  ];
   const tasksDone = weeks.reduce((n, w) => n + w.tasks.filter((t) => t.done).length, 0);
   return {
     ...withResult,
@@ -295,6 +301,9 @@ export function view(d: JourneyData, c: Ctx) {
       moodNow: moods[moods.length - 1],
       sessionsDone,
       tasksDone,
+      daysDone,
+      moodLog,
+      minutes: d.profile.minutes,
     },
   };
 }
