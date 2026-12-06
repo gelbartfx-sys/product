@@ -884,7 +884,7 @@ function Legend() {
 }
 
 export function TrackStep() {
-  const { t, state, act } = useApp();
+  const { t, state, act, notify } = useApp();
   const v = state.journey as WithPlan;
   const p = v.plan;
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -913,11 +913,16 @@ export function TrackStep() {
       <WeekStrip fills={fills} now={p.week} labels={p.weeks.map((w) => tr.weekShort(w.n))} onClick={open('plan')} />
       {p.weekDue && <WeekCheck week={p.weekDue} />}
       <section className="tile tile-in" style={st(3)}>
-        <div className="list-head"><span>{tr.today}</span><span className="muted">{p.today.filter((x) => x.done).length}/{p.today.length}</span></div>
+        <div className="list-head"><span>{tr.today}</span><span className="muted">{tr.todayDone(p.today.filter((x) => x.done).length, p.today.length)}</span></div>
         {p.today.length === 0 && <p className="note">{tr.rest}</p>}
         {p.today.map((x, n) => (
           <div key={x.id} className={x.done ? 'todo-row done rise' : 'todo-row rise'} style={st(n + 3)}
-            onClick={() => { haptic(x.done ? 'light' : 'success'); void act({ type: 'check', id: x.id, done: !x.done }); }}>
+            onClick={async () => {
+              haptic(x.done ? 'light' : 'success');
+              const ok = await act({ type: 'check', id: x.id, done: !x.done });
+              // показываем, куда засчитан шаг: занятия и задачи считаются отдельно
+              if (ok && !x.done) notify(x.kind === 'session' ? tr.counted('session', p.sessionsDone + 1, sessionsTotal) : tr.counted('task', p.tasksDone + 1, tasksTotal));
+            }}>
             <span className="todo-body">
               <span className="todo-kind">{x.kind === 'session' ? tr.session : tr.task}</span>
               <span className="todo-text">{x.text}</span>
@@ -931,10 +936,10 @@ export function TrackStep() {
         <Metric i={4} icon="flame" tone="amber" label={tr.streak} value={<Count value={p.streak} />} sub={tr.streakSub(p.streak)} onOpen={open('streak')}>
           <Week7 days={p.daysDone} />
         </Metric>
-        <Metric i={5} icon="bolt" tone="accent" label={tr.sessions} value={<>{p.sessionsDone}<small>/{sessionsTotal}</small></>} onOpen={open('sessions')}>
+        <Metric i={5} icon="bolt" tone="accent" label={tr.sessions} value={<>{p.sessionsDone}<small>/{sessionsTotal}</small></>} sub={tr.sessionsSub} onOpen={open('sessions')}>
           <Bars now={p.week - 1} labels={p.weeks.map((w) => String(w.n))} done={p.weeks.map((w) => w.sessionsDone)} planned={p.weeks.map((w) => w.sessions)} />
         </Metric>
-        <Metric i={6} icon="check" tone="mint" label={tr.tasks} value={<>{p.tasksDone}<small>/{tasksTotal}</small></>} onOpen={open('tasks')}>
+        <Metric i={6} icon="check" tone="mint" label={tr.tasks} value={<>{p.tasksDone}<small>/{tasksTotal}</small></>} sub={tr.tasksSub} onOpen={open('tasks')}>
           <Meter value={p.tasksDone} max={tasksTotal} tone="amber" />
         </Metric>
         <Metric i={7} icon="sun" tone="amber" label={tr.mood} value={<>{p.moodNow}<small>/10</small></>} sub={tr.moodSub(p.moodFrom, p.moodNow)} onOpen={open('mood')}>

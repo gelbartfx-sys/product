@@ -127,7 +127,7 @@ export function App() {
     transition(-1, () => { setMenu(null); setOffer(true); heldRef.current = null; setHeld(null); setRaw(s); scrollTop(); });
   }, []);
 
-  const ctx = useMemo<AppCtx | null>(() => state && ({ state, t, setState, act, buy, hold, openMenu, restart }),
+  const ctx = useMemo<AppCtx | null>(() => state && ({ state, t, setState, act, buy, hold, openMenu, restart, notify: setToast }),
     [state, t, setState, act, buy, hold, openMenu, restart]);
 
   const showOffer = !!state && state.journey.stage === 'profile' && !state.user.birthDate && offer;

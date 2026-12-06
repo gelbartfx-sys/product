@@ -16,6 +16,8 @@ export interface AppCtx {
   openMenu: (section?: MenuSection) => void;
   /** Начать заново после удаления аккаунта. */
   restart: () => Promise<void>;
+  /** Короткое сообщение внизу экрана. */
+  notify: (text: string) => void;
   /** Задержать текущий экран, пока человек дочитывает (инсайт последнего теста). null — отпустить. */
   hold: (s: Stage | null) => void;
 }
