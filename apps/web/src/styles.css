@@ -87,7 +87,10 @@ button, .opt, .cell, .todo-row, [role='switch'] { touch-action: manipulation; us
   background: linear-gradient(140deg, #ff6b8b, #c84bff); box-shadow: 0 0 0 2px rgba(255, 255, 255, .12); }
 .pill { background: var(--tile); box-shadow: inset 0 0 0 1px var(--stroke); border-radius: 99px; padding: 6px 11px; font-size: 12px; color: var(--soft); }
 .lang { letter-spacing: .08em; font-weight: 600; }
-.demo { color: var(--rune); box-shadow: inset 0 0 0 1px var(--rune-line); }
+.demo { color: var(--soft); }
+.demo.on { color: var(--rune); background: var(--rune-soft); box-shadow: inset 0 0 0 1px var(--rune-line), 0 0 14px rgba(62, 240, 160, .18); }
+.topbar .row { flex-wrap: nowrap; }
+.topbar .pill { white-space: nowrap; }
 
 /* переливающийся шар (как у поиска в V25) */
 .orb { position: relative; width: 18px; height: 18px; border-radius: 50%; flex: none;

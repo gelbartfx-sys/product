@@ -19,10 +19,11 @@ interface Db {
   answers: Record<number, Answer>;
   map: ActionMap | null;
   checkins: { date: string; actionId: string }[];
+  creator: boolean; // режим создателя: всё открыто без оплаты
 }
 
 const KEY = 'karta-demo-v1';
-const fresh = (): Db => ({ lang: 'ru', birthDate: null, form: null, ikigaiPaid: false, mapActive: false, answers: {}, map: null, checkins: [] });
+const fresh = (): Db => ({ lang: 'ru', birthDate: null, form: null, ikigaiPaid: false, mapActive: false, answers: {}, map: null, checkins: [], creator: true });
 
 function load(): Db {
   try {
@@ -45,7 +46,15 @@ export function demoReset() {
 }
 
 const wait = <T>(v: T, ms = 60) => new Promise<T>((r) => setTimeout(() => r(v), ms));
-const access = () => ({ formDone: !!D().form, ikigaiPaid: D().ikigaiPaid, mapActive: D().mapActive });
+const access = () => (D().creator
+  ? { formDone: true, ikigaiPaid: true, mapActive: true }
+  : { formDone: !!D().form, ikigaiPaid: D().ikigaiPaid, mapActive: D().mapActive });
+
+export const demoCreator = () => D().creator;
+export function demoSetCreator(on: boolean) {
+  D().creator = on;
+  save();
+}
 const today = () => {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);

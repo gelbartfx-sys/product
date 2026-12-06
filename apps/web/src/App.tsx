@@ -5,7 +5,7 @@ import { drop, idle, warm } from './cache';
 import { Ctx, scrollTop, type Tab } from './ctx';
 import { DICT } from './i18n';
 import { DEMO, firstName, haptic, openInvoice } from './tg';
-import { demoReset } from './demo';
+import { demoCreator, demoReset, demoSetCreator } from './demo';
 import { Spinner } from './components';
 import { Onboarding } from './screens/Onboarding';
 import { MatrixScreen } from './screens/MatrixScreen';
@@ -140,9 +140,14 @@ export function App() {
           </div>
           <div className="row gap">
             {DEMO && (
-              <button className="pill demo" onClick={async () => { haptic(); demoReset(); drop(); transition(-1, () => undefined); setTab('matrix'); await refresh(); }}>
-                {ctx.state.user.lang === 'ru' ? 'Демо · сброс' : 'Demo · reset'}
-              </button>
+              <>
+                <button className={demoCreator() ? 'pill demo on' : 'pill demo'} onClick={async () => { haptic(); demoSetCreator(!demoCreator()); drop(); transition(1, () => undefined); await refresh(); }}>
+                  {demoCreator() ? (ctx.state.user.lang === 'ru' ? '✦ Создатель' : '✦ Creator') : (ctx.state.user.lang === 'ru' ? 'Клиент' : 'Client')}
+                </button>
+                <button className="pill" onClick={async () => { haptic(); demoReset(); drop(); transition(-1, () => undefined); setTab('matrix'); await refresh(); }}>
+                  {ctx.state.user.lang === 'ru' ? 'Сброс' : 'Reset'}
+                </button>
+              </>
             )}
             <button className="pill lang" onClick={switchLang}>{ctx.state.user.lang === 'ru' ? 'EN' : 'RU'}</button>
             {name && (
