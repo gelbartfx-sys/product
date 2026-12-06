@@ -111,3 +111,22 @@ export const UNLOCK_FORM = [
     },
   },
 ] as const;
+
+/** Что означает точка матрицы в этой позиции (для текстов разбора). */
+export const POINT_LABEL: Partial<Record<PointKey, { ru: string; en: string }>> = {
+  A: { ru: 'визитная карточка, первое впечатление', en: 'calling card, first impression' },
+  B: { ru: 'духовный талант, данный от рождения', en: 'innate spiritual talent' },
+  B1: { ru: 'талант, раскрывающийся через опыт', en: 'talent revealed through experience' },
+  B2: { ru: 'главный талант', en: 'main talent' },
+  C: { ru: 'материальная (финансовая) карма', en: 'material karma, the source of money and health' },
+  C2: { ru: 'вход в денежный канал', en: 'entry to the money channel' },
+  money: { ru: 'дело души, через которое приходят деньги', en: 'soul work that brings money' },
+  balance: { ru: 'точка баланса, урок на стыке денег и отношений', en: 'balance point between money and relationships' },
+  D: { ru: 'урок души, главный кармический урок', en: 'soul lesson, the main life lesson' },
+  D1: { ru: 'кармический хвост, середина', en: 'karmic tail, middle' },
+  D2: { ru: 'кармический хвост, ближе к центру', en: 'karmic tail, closer to the center' },
+  E: { ru: 'зона комфорта, центр личности', en: 'comfort zone, the center of the personality' },
+  personal: { ru: 'личное предназначение (до 40 лет)', en: 'personal purpose (before 40)' },
+  social: { ru: 'социальное предназначение (40–60 лет)', en: 'social purpose (40–60)' },
+  spiritual: { ru: 'духовное предназначение (после 60)', en: 'spiritual purpose (after 60)' },
+};

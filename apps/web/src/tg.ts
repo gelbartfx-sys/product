@@ -4,6 +4,9 @@
  * так первый экран не ждёт чужой адрес (в Небулах это было 95 % загрузки).
  */
 import '@twa-dev/sdk';
+
+/** Демо-сборка для ссылки: без сервера и без Telegram. */
+export const DEMO = import.meta.env.MODE === 'demo';
 interface TgWebApp {
   initData: string;
   initDataUnsafe: { user?: { language_code?: string; first_name?: string }; start_param?: string };

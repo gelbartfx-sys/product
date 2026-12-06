@@ -1,5 +1,6 @@
 import type { ActionMap, Action, Answer, Matrix, Lang } from '@karta/core';
-import { tg } from './tg';
+import { tg, DEMO } from './tg';
+import { demoApi } from './demo';
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 
@@ -89,7 +90,7 @@ export function localDate(d = new Date()) {
   return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);
 }
 
-export const api = {
+const realApi = {
   state: () => req<State>('GET', '/state'),
   profile: (p: { birthDate?: string; consent?: boolean; lang?: Lang }) =>
     req<State>('POST', '/profile', { ...p, tzOffset: -new Date().getTimezoneOffset() }),
@@ -106,3 +107,6 @@ export const api = {
   checkin: (actionId: string, done: boolean) => req<{ ok: true }>('POST', '/checkin', { date: localDate(), actionId, done }),
   event: (name: string, meta?: Record<string, unknown>) => req('POST', '/event', { name, meta }).catch(() => undefined),
 };
+
+/** В демо-сборке (vite --mode demo) всё считается в браузере, без сервера и Telegram. */
+export const api: typeof realApi = DEMO ? (demoApi as unknown as typeof realApi) : realApi;

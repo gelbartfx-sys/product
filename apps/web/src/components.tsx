@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { Matrix } from '@karta/core';
 import { api } from './api';
 import { useApp } from './ctx';
-import { haptic, tg } from './tg';
+import { DEMO, haptic, tg } from './tg';
 
 /** Порядковый номер для задержки входа плитки (tile-in). */
 export const st = (i: number, extra?: CSSProperties) => ({ '--i': i, ...extra }) as CSSProperties;
@@ -210,7 +210,7 @@ export function Paywall({ product, i = 0 }: { product: 'ikigai' | 'map'; i?: num
   const isMap = product === 'map';
   const price = isMap ? state.prices.mapMonth : state.prices.ikigai;
   const onBuy = async () => {
-    if (!tg) return setMsg(p.disabled);
+    if (!tg && !DEMO) return setMsg(p.disabled);
     setBusy(true);
     haptic();
     const ok = await buy(product);
@@ -235,6 +235,7 @@ export function Paywall({ product, i = 0 }: { product: 'ikigai' | 'map'; i?: num
         <strong><Count value={price} /> ⭐</strong>
       </div>
       <button className="btn primary wide" disabled={busy} onClick={onBuy}>{p.buy}</button>
+      {DEMO && !msg && <p className="r-note">{state.user.lang === 'ru' ? 'Демо: оплата проходит сразу, звёзды не списываются' : 'Demo: payment goes through instantly, no Stars are charged'}</p>}
       {msg && <p className="r-note">{msg}</p>}
     </div>
   );

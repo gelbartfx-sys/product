@@ -3,7 +3,7 @@ import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import {
   BLOCKS, UNLOCK_FORM, IKIGAI_MAP_SECTIONS, calcMatrix, parseBirthDate, ageOn, periodForAge, energy, questions,
-  validateMap, type ActionMap, type Lang, type Matrix, type PointKey,
+  validateMap, POINT_LABEL, type ActionMap, type Lang, type Matrix, type PointKey,
 } from '@karta/core';
 import { config } from './config.js';
 import { getAnswers, getReading, saveReading, type UserRow } from './db.js';
@@ -36,23 +36,7 @@ function samples(lang: Lang, maxChars = 12000): string {
   return out.slice(0, maxChars);
 }
 
-const POSITION: Partial<Record<PointKey, { ru: string; en: string }>> = {
-  A: { ru: 'визитная карточка, первое впечатление', en: 'calling card, first impression' },
-  B: { ru: 'духовный талант, данный от рождения', en: 'innate spiritual talent' },
-  B1: { ru: 'талант, раскрывающийся через опыт', en: 'talent revealed through experience' },
-  B2: { ru: 'главный талант', en: 'main talent' },
-  C: { ru: 'материальная (финансовая) карма', en: 'material karma, the source of money and health' },
-  C2: { ru: 'вход в денежный канал', en: 'entry to the money channel' },
-  money: { ru: 'дело души, через которое приходят деньги', en: 'soul work that brings money' },
-  balance: { ru: 'точка баланса, урок на стыке денег и отношений', en: 'balance point between money and relationships' },
-  D: { ru: 'урок души, главный кармический урок', en: 'soul lesson, the main life lesson' },
-  D1: { ru: 'кармический хвост, середина', en: 'karmic tail, middle' },
-  D2: { ru: 'кармический хвост, ближе к центру', en: 'karmic tail, closer to the center' },
-  E: { ru: 'зона комфорта, центр личности', en: 'comfort zone, the center of the personality' },
-  personal: { ru: 'личное предназначение (до 40 лет)', en: 'personal purpose (before 40)' },
-  social: { ru: 'социальное предназначение (40–60 лет)', en: 'social purpose (40–60)' },
-  spiritual: { ru: 'духовное предназначение (после 60)', en: 'spiritual purpose (after 60)' },
-};
+const POSITION = POINT_LABEL;
 
 const L = {
   ru: { energy: 'энергия', plus: 'в плюсе', minus: 'в минусе', kb: 'Трактовка из базы' },

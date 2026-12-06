@@ -4,7 +4,8 @@ import { api, K, type State } from './api';
 import { drop, idle, warm } from './cache';
 import { Ctx, scrollTop, type Tab } from './ctx';
 import { DICT } from './i18n';
-import { firstName, haptic, openInvoice } from './tg';
+import { DEMO, firstName, haptic, openInvoice } from './tg';
+import { demoReset } from './demo';
 import { Spinner } from './components';
 import { Onboarding } from './screens/Onboarding';
 import { MatrixScreen } from './screens/MatrixScreen';
@@ -69,6 +70,7 @@ export function App() {
   const buy = useCallback(async (product: 'ikigai' | 'map') => {
     try {
       const { link } = await api.invoice(product);
+      if (link === 'demo') { await refresh(); haptic('success'); return true; }
       const status = await openInvoice(link);
       if (status !== 'paid') return false;
       haptic('success');
@@ -137,6 +139,11 @@ export function App() {
             <span>{ctx.t.appName}</span>
           </div>
           <div className="row gap">
+            {DEMO && (
+              <button className="pill demo" onClick={async () => { haptic(); demoReset(); drop(); transition(-1, () => undefined); setTab('matrix'); await refresh(); }}>
+                {ctx.state.user.lang === 'ru' ? 'Демо · сброс' : 'Demo · reset'}
+              </button>
+            )}
             <button className="pill lang" onClick={switchLang}>{ctx.state.user.lang === 'ru' ? 'EN' : 'RU'}</button>
             {name && (
               <span className="hi">
