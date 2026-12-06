@@ -92,34 +92,40 @@ button, .opt, .todo-row, [role='switch'] { touch-action: manipulation; user-sele
 .topbar .row { flex-wrap: nowrap; }
 .topbar .pill { white-space: nowrap; }
 
-/* знак-помощник: сияющий ромбик — свечение, блик, искры */
+/* знак-помощник: объёмный ромбик — постоянное свечение, волны, блик, парение и поворот */
 .buddy { position: relative; display: inline-block; flex: none; line-height: 0; }
 .buddy svg { width: 100%; height: 100%; overflow: visible; }
 .buddy.tap { cursor: pointer; }
-.r-glow { transform-box: fill-box; transform-origin: center; animation: r-pulse 2.8s ease-in-out infinite alternate; }
+.r-glow { transform-box: fill-box; transform-origin: center; animation: r-pulse 2.4s ease-in-out infinite alternate; }
+.r-wave { transform-box: fill-box; transform-origin: center; animation: r-wave 3.2s ease-out infinite; opacity: 0; }
+.r-wave.w2 { animation-delay: -1.6s; }
+.r-floor { transform-box: fill-box; transform-origin: center; animation: r-floor 3.2s ease-in-out infinite alternate; }
 .r-lean { transform-box: view-box; transform-origin: 50% 50%; transform: translateY(var(--ly, 0px)) rotate(var(--rot, 0deg)); transition: transform .45s var(--spring); }
-.r-float { animation: r-float 3.4s ease-in-out infinite alternate; }
-.r-gem { transform-box: fill-box; transform-origin: center; transition: transform .45s var(--spring); }
-.r-shine { animation: r-shine 3.6s var(--ease) infinite; }
-.r-spark { transform-box: fill-box; transform-origin: center; animation: r-twinkle 2.4s ease-in-out infinite; opacity: 0; }
-.r-spark.s2 { animation-delay: -.9s; }
-.r-spark.s3 { animation-delay: -1.7s; }
-.buddy.think .r-glow { animation-duration: .9s; }
-.buddy.think .r-shine { animation-duration: 1.4s; }
-.buddy.think .r-gem { animation: r-breath .9s ease-in-out infinite alternate; }
+.r-float { animation: r-float 3.2s ease-in-out infinite alternate; }
+.r-sway { transform-box: view-box; transform-origin: 50% 50%; animation: r-sway 5.6s ease-in-out infinite alternate; }
+.r-gem { transform-box: fill-box; transform-origin: center; animation: r-turn 4.2s ease-in-out infinite; }
+.f-tl, .f-br { animation: r-face 4.2s ease-in-out infinite; }
+.f-tr, .f-bl { animation: r-face 4.2s ease-in-out infinite reverse; }
+.r-shine { animation: r-shine 2.6s var(--ease) infinite; }
+.buddy.think .r-glow { animation-duration: .8s; }
+.buddy.think .r-wave { animation-duration: 1.4s; }
+.buddy.think .r-gem, .buddy.think .f-tl, .buddy.think .f-br, .buddy.think .f-tr, .buddy.think .f-bl { animation-duration: 1.6s; }
+.buddy.think .r-shine { animation-duration: 1.2s; }
 .buddy.happy .r-float { animation: r-hop .55s var(--spring) 2; }
-.buddy.happy .r-gem { transform: scale(1.1); }
 .buddy.happy .r-glow { animation: r-flash .6s ease-out 2; }
-.buddy.happy .r-spark { animation-duration: .7s; }
-.hero-buddy { display: grid; place-items: center; padding: 0 0 4px; }
-@keyframes r-pulse { from { opacity: .6; transform: scale(.92); } to { opacity: 1; transform: scale(1.06); } }
-@keyframes r-float { from { transform: translateY(2px); } to { transform: translateY(-3px); } }
-@keyframes r-shine { 0%, 55% { transform: translateX(0); opacity: 0; } 60% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(110px); opacity: 0; } }
-@keyframes r-twinkle { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0deg); } 45% { opacity: 1; transform: scale(1) rotate(45deg); } 60% { opacity: .9; } }
-@keyframes r-breath { from { transform: scale(.96); } to { transform: scale(1.04); } }
-@keyframes r-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-9px); } }
-@keyframes r-flash { 0% { opacity: 1; transform: scale(1.25); } 100% { opacity: .7; transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .r-glow, .r-float, .r-shine, .r-spark, .r-gem { animation: none; } .r-spark { opacity: .8; } }
+.buddy.happy .r-wave { animation-duration: .9s; }
+.hero-buddy { display: grid; place-items: center; padding: 0 0 8px; }
+@keyframes r-pulse { from { opacity: .75; transform: scale(.94); } to { opacity: 1; transform: scale(1.08); } }
+@keyframes r-wave { 0% { opacity: .55; transform: scale(.85); } 100% { opacity: 0; transform: scale(1.65); } }
+@keyframes r-floor { from { opacity: 1; transform: scale(1.1); } to { opacity: .55; transform: scale(.8); } }
+@keyframes r-float { from { transform: translateY(2.5px); } to { transform: translateY(-3.5px); } }
+@keyframes r-sway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+@keyframes r-turn { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(.84); } }
+@keyframes r-face { 0%, 100% { opacity: 1; } 50% { opacity: .78; } }
+@keyframes r-shine { 0%, 40% { transform: translateX(0); opacity: 0; } 46% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(110px); opacity: 0; } }
+@keyframes r-hop { 0%, 100% { transform: translateY(0) scale(1); } 40% { transform: translateY(-9px) scale(1.08); } }
+@keyframes r-flash { 0% { opacity: 1; transform: scale(1.3); } 100% { opacity: .8; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .r-glow, .r-wave, .r-floor, .r-float, .r-sway, .r-gem, .r-shine, .f-tl, .f-tr, .f-bl, .f-br { animation: none; } }
 
 /* ---------- движение ---------- */
 

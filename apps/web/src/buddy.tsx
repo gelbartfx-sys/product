@@ -2,9 +2,11 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { haptic } from './tg';
 
 /*
- * Знак-помощник — сияющий ромбик. Плоский, без граней: мятный градиент, мягкое свечение,
- * по нему пробегает блик, рядом мерцают искры. Наклоняется к касанию, «думает» — пульсирует
- * чаще, радуется — подпрыгивает и вспыхивает. Движение — только transform и opacity.
+ * Знак-помощник — объёмный сияющий ромбик. Четыре грани со своим светом дают объём,
+ * вокруг постоянно дышит свечение и расходятся мягкие волны, по граням бежит блик,
+ * ромбик парит, покачивается и слегка поворачивается. Наклоняется к касанию,
+ * «думает» — всё ускоряется, радуется — подпрыгивает и вспыхивает.
+ * Движение — только transform и opacity.
  */
 
 export type Mood = 'idle' | 'think' | 'happy';
@@ -58,11 +60,11 @@ export function Buddy({ size = 96, mood = 'idle', track = false, tappable = fals
   const m = joy ? 'happy' : mood;
   const g = (n: string) => `url(#${n}${id})`;
   const rhomb = 'M50 10 L77 50 L50 90 L23 50 Z';
-  const spark = (x: number, y: number, s: number, cls: string) => (
-    <g transform={`translate(${x} ${y}) scale(${s})`}>
-      <path className={`r-spark ${cls}`} fill="#e8fff4"
-        d="M0 -6 C0.8 -1.6 1.6 -0.8 6 0 C1.6 0.8 0.8 1.6 0 6 C-0.8 1.6 -1.6 0.8 -6 0 C-1.6 -0.8 -0.8 -1.6 0 -6 Z" />
-    </g>
+  const lin = (name: string, a: string, b: string, x1 = '0', y1 = '0', x2 = '1', y2 = '1') => (
+    <linearGradient id={`${name}${id}`} x1={x1} y1={y1} x2={x2} y2={y2}>
+      <stop offset="0" stopColor={a} />
+      <stop offset="1" stopColor={b} />
+    </linearGradient>
   );
   return (
     <span
@@ -75,33 +77,49 @@ export function Buddy({ size = 96, mood = 'idle', track = false, tappable = fals
     >
       <svg viewBox="0 0 100 100" aria-hidden>
         <defs>
-          <linearGradient id={`rf${id}`} x1=".3" y1="0" x2=".7" y2="1">
-            <stop offset="0" stopColor="#dcffee" />
-            <stop offset=".45" stopColor="#3ef0a0" />
-            <stop offset="1" stopColor="#10a978" />
-          </linearGradient>
+          {lin('tl', '#f0fff7', '#74f5c0')}
+          {lin('tr', '#9ff8d2', '#27d18c', '1', '0', '0', '1')}
+          {lin('bl', '#45eea4', '#12b07e', '0', '0', '1', '1')}
+          {lin('br', '#1bbf86', '#07805b', '1', '0', '0', '1')}
           <radialGradient id={`rg${id}`}>
-            <stop offset="0" stopColor="#3ef0a0" stopOpacity=".55" />
-            <stop offset=".55" stopColor="#3ef0a0" stopOpacity=".16" />
+            <stop offset="0" stopColor="#3ef0a0" stopOpacity=".7" />
+            <stop offset=".5" stopColor="#3ef0a0" stopOpacity=".22" />
             <stop offset="1" stopColor="#3ef0a0" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={`rs${id}`}>
+            <stop offset="0" stopColor="#3ef0a0" stopOpacity=".45" />
+            <stop offset="1" stopColor="#3ef0a0" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={`rh${id}`}>
+            <stop offset="0" stopColor="#fff" stopOpacity=".85" />
+            <stop offset="1" stopColor="#fff" stopOpacity="0" />
           </radialGradient>
           <linearGradient id={`rb${id}`} x1="0" y1="0" x2="1" y2="0">
             <stop offset="0" stopColor="#fff" stopOpacity="0" />
-            <stop offset=".5" stopColor="#fff" stopOpacity=".75" />
+            <stop offset=".5" stopColor="#fff" stopOpacity=".7" />
             <stop offset="1" stopColor="#fff" stopOpacity="0" />
           </linearGradient>
           <clipPath id={`rc${id}`}><path d={rhomb} /></clipPath>
         </defs>
-        <circle className="r-glow" cx="50" cy="50" r="46" fill={g('rg')} />
-        <g className="r-lean"><g className="r-float"><g className="r-gem">
-          <path d={rhomb} fill={g('rf')} stroke={g('rf')} strokeWidth="5" strokeLinejoin="round" />
+
+        <circle className="r-wave w1" cx="50" cy="50" r="30" fill="none" stroke="#3ef0a0" strokeWidth="1.2" />
+        <circle className="r-wave w2" cx="50" cy="50" r="30" fill="none" stroke="#3ef0a0" strokeWidth="1.2" />
+        <circle className="r-glow" cx="50" cy="50" r="48" fill={g('rg')} />
+        <ellipse className="r-floor" cx="50" cy="97" rx="18" ry="3.2" fill={g('rs')} />
+
+        <g className="r-lean"><g className="r-float"><g className="r-sway"><g className="r-gem">
+          <path d={rhomb} fill="#2fd892" stroke="#2fd892" strokeWidth="5" strokeLinejoin="round" />
+          <path className="f-tl" d="M50 10 L23 50 L50 50 Z" fill={g('tl')} />
+          <path className="f-tr" d="M50 10 L77 50 L50 50 Z" fill={g('tr')} />
+          <path className="f-bl" d="M23 50 L50 90 L50 50 Z" fill={g('bl')} />
+          <path className="f-br" d="M77 50 L50 90 L50 50 Z" fill={g('br')} />
+          <path d="M50 12 L50 88 M25 50 L75 50" stroke="#fff" strokeWidth=".7" opacity=".35" />
+          <path d={rhomb} fill="none" stroke="#e9fff5" strokeWidth="1.1" strokeLinejoin="round" opacity=".5" />
+          <ellipse cx="41" cy="34" rx="6" ry="9" fill={g('rh')} transform="rotate(32 41 34)" opacity=".7" />
           <g clipPath={g('rc')}>
-            <g transform="skewX(-20)"><rect className="r-shine" x="-10" y="0" width="16" height="100" fill={g('rb')} /></g>
+            <g transform="skewX(-20)"><rect className="r-shine" x="-10" y="0" width="14" height="100" fill={g('rb')} /></g>
           </g>
-        </g></g></g>
-        {spark(80, 24, 0.9, 's1')}
-        {spark(19, 72, 0.65, 's2')}
-        {spark(84, 70, 0.5, 's3')}
+        </g></g></g></g>
       </svg>
     </span>
   );
