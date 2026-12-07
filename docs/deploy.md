@@ -59,3 +59,22 @@ git clone https://github.com/gelbartfx-sys/product ~/iki && cd ~/iki && bash scr
 - Android, Chrome и Edge на компьютере: установка из меню браузера или кнопкой в приложении; уведомления и в браузере, и в установленном приложении.
 - В Telegram напоминания приходят сообщениями бота; значок Telegram — `addToHomeScreen` (Bot API 8.0).
 - Проверка: меню → «Уведомления» → включить → «Прислать пробное».
+
+
+## Выкладка без Терминала (GitHub Actions)
+
+Один раз:
+1. Cloudflare → My Profile → API Tokens → Create Token → шаблон «Edit Cloudflare Workers»; в Permissions добавить Account → D1 → Edit. Создать, скопировать токен.
+2. GitHub → репозиторий → Settings → Secrets and variables → Actions → New repository secret:
+   `CLOUDFLARE_API_TOKEN` — токен из шага 1; `CLOUDFLARE_ACCOUNT_ID` — Account ID (Cloudflare → Workers & Pages, справа).
+Дальше каждый push в `main` проходит тесты и выкатывается сам (вкладка Actions).
+
+## Ключи моделей и голоса — без Терминала
+
+Cloudflare → Workers & Pages → iki → Settings → Variables and Secrets → Add → тип Secret:
+- `ANTHROPIC_API_KEY` — Ики отвечает через Claude Haiku (console.anthropic.com → API Keys);
+- `AZURE_SPEECH_KEY` — живой голос Ики (Azure → Speech service, ценовой уровень F0, регион West Europe).
+
+## База знаний Ики
+
+Владелец (`ADMIN_IDS` в wrangler.toml) присылает боту файл .txt или .md — бот режет его на куски и добавляет в базу; тот же файл ещё раз — заменяет. `/kb` — сколько в базе, `/kb_clear` — очистить.

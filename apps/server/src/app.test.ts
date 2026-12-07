@@ -12,6 +12,7 @@ import { api, publicApi } from './api.js';
 import { signSession, verifySession } from './auth.js';
 import { b64u, encryptPush, validSubscription } from './webpush.js';
 import { runReminders } from './reminders.js';
+import { addDocument, chunks, knowledgeFor } from './kb.js';
 import { apply, emptyJourney, TEST_BLOCKS, type JourneyAction, type JourneyData } from '@karta/core';
 
 const TOKEN = '123456:test-token';
@@ -145,4 +146,18 @@ test('напоминание пушем: открывает задачу, ист
   assert.equal(msg.tag, 'iki-remind');
   assert.deepEqual((await pushSubs(9)).map((s) => s.endpoint), [live.sub.endpoint]);
   assert.equal((await getUser(9))!.last_remind, today);
+});
+
+test('база знаний: документ режется на куски, к вопросу находятся подходящие', async () => {
+  const doc = ['Про деньги. Деньги приходят через дело, которое человек делает с удовольствием и регулярно.',
+    'Про отношения. Близость растёт, когда человек говорит о своих чувствах прямо.',
+    'Про здоровье сна. Ложиться в одно время.'].join('\n\n');
+  assert.equal(chunks('a\n\nb').length, 1);
+  assert.ok(chunks('x'.repeat(800) + '\n\n' + 'y'.repeat(800)).length === 2);
+  assert.equal(await addDocument('методика', doc), 1);
+  await addDocument('методика', doc); // тот же документ ещё раз — заменить, а не задвоить
+  const k = await knowledgeFor('Как мне получать больше денежных возможностей? Где мои деньги?', 'ru');
+  assert.match(k, /Деньги приходят через дело/);
+  assert.match(k, /не произноси/);
+  assert.equal(await knowledgeFor('xyz qqq', 'ru'), '');
 });

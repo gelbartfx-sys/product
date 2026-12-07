@@ -10,6 +10,7 @@ import {
 import { createInvoice, PRODUCTS, type Product } from './bot.js';
 import { chat, chatReady, sttReady, transcribe } from './ai.js';
 import { addMemo, memoOf, systemPrompt, toMessages, visible } from './coach.js';
+import { knowledgeFor } from './kb.js';
 import { speak, ttsReady } from './tts.js';
 import { sendPush, validSubscription, vapidPublicKey } from './webpush.js';
 
@@ -321,13 +322,14 @@ api.post('/coach', async (c) => {
   const history = await coachHistory(u.id, 16);
   await addCoachMessage(u.id, 'user', msg);
   await track(u.id, 'coach_message');
+  const knowledge = await knowledgeFor(msg, ctx.lang);
   c.header('Content-Type', 'application/x-ndjson; charset=utf-8');
   c.header('Cache-Control', 'no-cache, no-transform');
   return stream(c, async (s) => {
     let all = '';
     let sent = 0;
     try {
-      for await (const piece of chat(systemPrompt(u, d, ctx, !!voice), toMessages(history, msg), voice ? 260 : 450)) {
+      for await (const piece of chat(systemPrompt(u, d, ctx, !!voice), toMessages(history, msg), voice ? 260 : 450, knowledge)) {
         all += piece;
         const vis = visible(all);
         if (vis.length > sent) {

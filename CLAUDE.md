@@ -8,7 +8,7 @@
 - `npm run typecheck` — типы во всех пакетах.
 - `npm run build` — сборка мини-приложения.
 - `DEV_AUTH=1 npm run dev:server` + `npm run dev:web` — локально в браузере, пользователь из `?dev=<id>`.
-- `bash scripts/deploy.sh` — выкладка в Cloudflare (Workers + D1, бесплатно), и первая, и обновления; бот `@iki_path_bot`. Подробно — `docs/deploy.md`.
+- Выкладка: каждый push в `main` выкатывает GitHub Actions (`.github/workflows/deploy.yml`: тесты → миграции → deploy → /bot/setup). Вручную — `bash scripts/deploy.sh`. Бот `@iki_path_bot`. Подробно — `docs/deploy.md`.
 
 ## Где что
 
@@ -16,7 +16,8 @@
 - Шаги пути, доступ и трекер — `packages/core/src/journey.ts`; экран — `apps/web/src/screens/Path.tsx`.
 - 9 вопросов — `packages/core/src/i18n/questions.<lang>.json` (одинаковое число вариантов во всех языках, это проверяет тест).
 - Тексты шагов (сильные стороны, инсайты, цели, недели) и руководства к задачам («как сделать», `GUIDES` + `TASK_KINDS`) — `packages/core/src/journeyText.ts`.
-- Ики (ИИ-сопровождение, отдельный тариф `coach`): правила и досье — `packages/core/src/coach.ts` (общие для сервера и демо), запретные слова — только в `apps/server/src/coach.ts`; модели и распознавание — `apps/server/src/ai.ts` (Workers AI бесплатно, Claude по ключу); голос — `apps/server/src/tts.ts` (Azure F0) и `apps/web/src/voice.ts`; голосовой разговор как звонок — `apps/web/src/call.ts` + `screens/Call.tsx`; экран — `apps/web/src/screens/Coach.tsx`.
+- База знаний Ики — `apps/server/src/kb.ts` (FTS5-таблица `kb`, 4 куска к каждому вопросу); пополняет владелец (`ADMIN_IDS`) документом .txt/.md в бота, `/kb`, `/kb_clear`. Материалы в git не попадают.
+- Ики (ИИ-сопровождение, отдельный тариф `coach`): правила и досье — `packages/core/src/coach.ts` (общие для сервера и демо), запретные слова — только в `apps/server/src/coach.ts`; модели и распознавание — `apps/server/src/ai.ts` (Claude Haiku при `ANTHROPIC_API_KEY`, без ключа — Llama 3.3 70B в Workers AI; распознавание — Whisper); голос — `apps/server/src/tts.ts` (Azure F0) и `apps/web/src/voice.ts`; голосовой разговор как звонок — `apps/web/src/call.ts` + `screens/Call.tsx`; экран — `apps/web/src/screens/Coach.tsx`.
 - Сервер: база через `db.ts` (запросы) + `sqlite.ts` (Node) / `d1.ts` (Cloudflare), схема — `apps/server/migrations/`; запуск — `index.ts` (Node) и `worker.ts` (Cloudflare); напоминания — `reminders.ts`, кнопка открывает задачу (`?open=task:<id>`).
 - Генерация разборов через Claude — `apps/server/src/generate.ts` (пока не подключена к пути), промпты и стиль — `content/`.
 - Оплата звёздами и бот — `apps/server/src/bot.ts`.

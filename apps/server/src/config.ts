@@ -42,6 +42,8 @@ function read(e: EnvLike) {
     devAuth: str(e, 'DEV_AUTH') === '1',
     // Telegram ID или @имя через запятую: полный доступ без оплаты — для проверки (владелец, тестировщики). Свой ID — команда /id у бота
     freeAccessIds: str(e, 'FREE_ACCESS_IDS'),
+    // владельцы: пополняют базу знаний Ики документами в бота (Telegram ID или @имя через запятую)
+    adminIds: str(e, 'ADMIN_IDS'),
   };
 }
 
@@ -53,11 +55,12 @@ export function applyEnv(env: EnvLike) {
 }
 
 /** Полный доступ без оплаты — для владельца и тестировщиков (FREE_ACCESS_IDS: Telegram ID или @имя через запятую). */
-export function freeAccess(u: { id: number; tg_username?: string | null }) {
-  if (!config.freeAccessIds) return false;
+const inList = (list: string, u: { id: number; tg_username?: string | null }) => {
   const name = u.tg_username?.toLowerCase();
-  return config.freeAccessIds.split(/[\s,]+/).filter(Boolean).some((x) => x === String(u.id) || (!!name && x.replace(/^@/, '').toLowerCase() === name));
-}
+  return list.split(/[\s,]+/).filter(Boolean).some((x) => x === String(u.id) || (!!name && x.replace(/^@/, '').toLowerCase() === name));
+};
+export const freeAccess = (u: { id: number; tg_username?: string | null }) => inList(config.freeAccessIds, u);
+export const isAdmin = (u: { id: number; tg_username?: string | null }) => inList(config.adminIds, u);
 
 /**
  * Секрет вебхука: Telegram присылает его в заголовке, по нему отличаем настоящие обновления от поддельных.

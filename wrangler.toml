@@ -31,6 +31,7 @@ crons = ["*/15 * * * *"]
 WEBAPP_URL = "https://iki.animio-vn.workers.dev"                # адрес приложения; scripts/deploy.sh впишет его после первой выкладки
 BOT_USERNAME = "iki_path_bot"  # имя бота без @ — для входа на сайте через Telegram
 COACH_DAILY_LIMIT = "30"
+ADMIN_IDS = "@bezoplatny"        # владельцы: пополняют базу знаний Ики документами в бота
 FREE_ACCESS_IDS = "@bezoplatny"   # Telegram ID или @имя через запятую — полный доступ без оплаты для проверки (свой ID: команда /id у бота)
 AZURE_SPEECH_REGION = "westeurope"
 PRICE_GOAL_STARS = "390"

@@ -1,7 +1,8 @@
 import { Bot, InlineKeyboard, webhookCallback } from 'grammy';
 import { normalizeLang, type Lang } from '@karta/core';
-import { config, webhookSecret } from './config.js';
-import { access, confirmLoginCode, ensureUser, getJourney, getUser, lastCharge, recordPayment, saveJourney, track, updateUser } from './db.js';
+import { config, isAdmin, webhookSecret } from './config.js';
+import { addDocument } from './kb.js';
+import { access, confirmLoginCode, ensureUser, getJourney, getUser, kbClear, kbStats, lastCharge, recordPayment, saveJourney, track, updateUser } from './db.js';
 import { LOGIN_CODE_RE } from './auth.js';
 
 /**
@@ -112,6 +113,33 @@ function register(b: Bot) {
     await track(ctx.from.id, 'login_bot');
     await ctx.answerCallbackQuery();
     await ctx.editMessageText(T[lang].loginDone).catch(() => undefined);
+  });
+
+  // база знаний Ики: только владельцы (ADMIN_IDS) — документ .md/.txt пополняет, /kb — сколько всего, /kb_clear — очистить
+  const admin = (from?: { id: number; username?: string }) => !!from && isAdmin({ id: from.id, tg_username: from.username });
+  b.on('message:document', async (ctx, next) => {
+    if (!admin(ctx.from)) return next();
+    const doc = ctx.message.document;
+    const name = doc.file_name ?? 'документ';
+    if (!/\.(md|txt|markdown)$/i.test(name) || (doc.file_size ?? 0) > 2_000_000) {
+      return void (await ctx.reply('Пришли текстом: файл .txt или .md до 2 МБ. Документ Word можно сохранить как «Обычный текст».'));
+    }
+    const file = await ctx.api.getFile(doc.file_id);
+    const res = await fetch(`https://api.telegram.org/file/bot${config.botToken}/${file.file_path}`);
+    if (!res.ok) return void (await ctx.reply('Не получилось скачать файл, пришли ещё раз.'));
+    const n = await addDocument(name.replace(/\.(md|txt|markdown)$/i, ''), await res.text());
+    const st = await kbStats();
+    await ctx.reply(`Добавил в базу Ики: «${name}» — ${n} кусков. Всего в базе: документов ${st.docs}, кусков ${st.parts}.`);
+  });
+  b.command('kb', async (ctx) => {
+    if (!admin(ctx.from)) return;
+    const st = await kbStats();
+    await ctx.reply(`База Ики: документов ${st.docs}, кусков ${st.parts}. Пришли файл .txt или .md — добавлю; тот же файл ещё раз — заменю. /kb_clear — очистить всё.`);
+  });
+  b.command('kb_clear', async (ctx) => {
+    if (!admin(ctx.from)) return;
+    await kbClear();
+    await ctx.reply('База Ики очищена.');
   });
 
   b.command('paysupport', (ctx) => ctx.reply(T[normalizeLang(ctx.from?.language_code)].support));

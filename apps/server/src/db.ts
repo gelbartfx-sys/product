@@ -203,6 +203,25 @@ export async function takeLoginCode(code: string) {
   return r?.user_id ?? null;
 }
 
+/* ---------- база знаний Ики (kb.ts) ---------- */
+
+export async function kbAdd(topic: string, parts: string[]) {
+  await db().run('DELETE FROM kb WHERE topic = ?', topic); // тот же документ ещё раз — заменить
+  for (const t of parts) await db().run('INSERT INTO kb (topic, text) VALUES (?, ?)', topic, t);
+}
+
+export function kbSearch(match: string, limit: number) {
+  return db().all<{ topic: string; text: string }>('SELECT topic, text FROM kb WHERE kb MATCH ? ORDER BY bm25(kb) LIMIT ?', match, limit);
+}
+
+export async function kbStats() {
+  return (await db().first<{ docs: number; parts: number }>('SELECT COUNT(DISTINCT topic) AS docs, COUNT(*) AS parts FROM kb')) ?? { docs: 0, parts: 0 };
+}
+
+export function kbClear() {
+  return db().run('DELETE FROM kb');
+}
+
 /**
  * Удалить аккаунт по просьбе человека: профиль, путь, ответы, разборы, переписку, события, подписки на уведомления.
  * Записи об оплатах остаются — это финансовый учёт, в них только id и сумма.

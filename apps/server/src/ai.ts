@@ -34,13 +34,14 @@ export const sttReady = () => !!ai;
  * Ответ модели по кусочкам — экран печатает текст и начинает озвучку с первой фразы.
  * Основная модель упала или промолчала — отвечает запасная бесплатная (если текст ещё не пошёл).
  */
-export async function* chat(system: string, messages: Msg[], maxTokens = 450): AsyncGenerator<string> {
+/** extra — то, что меняется от вопроса к вопросу (знания из базы): идёт после кэшируемой части инструкции. */
+export async function* chat(system: string, messages: Msg[], maxTokens = 450, extra = ''): AsyncGenerator<string> {
   const chain = [...new Set([primary(), ...(ai ? [FREE_MODEL] : [])])];
   let shown = false;
   let lastErr: unknown = null;
   for (const model of chain) {
     try {
-      const run = isClaude(model) ? claudeChat(model, system, messages, maxTokens) : workersChat(model, system, messages, maxTokens);
+      const run = isClaude(model) ? claudeChat(model, system, messages, maxTokens, extra) : workersChat(model, extra ? `${system}\n\n${extra}` : system, messages, maxTokens);
       for await (const t of run) {
         if (t.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim()) shown = true;
         yield t;
@@ -56,7 +57,7 @@ export async function* chat(system: string, messages: Msg[], maxTokens = 450): A
   throw lastErr ?? new Error('model_disabled');
 }
 
-async function* claudeChat(model: string, system: string, messages: Msg[], maxTokens: number): AsyncGenerator<string> {
+async function* claudeChat(model: string, system: string, messages: Msg[], maxTokens: number, extra = ''): AsyncGenerator<string> {
   if (!config.anthropicKey) throw new Error('model_disabled');
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -64,7 +65,7 @@ async function* claudeChat(model: string, system: string, messages: Msg[], maxTo
     body: JSON.stringify({
       model, max_tokens: maxTokens, stream: true,
       // правила и досье одинаковы от реплики к реплике — кэш делает их в 10 раз дешевле и быстрее
-      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages,
+      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }, ...(extra ? [{ type: 'text', text: extra }] : [])], messages,
     }),
   });
   if (!res.ok || !res.body) throw new Error(`model_error_${res.status}`);
