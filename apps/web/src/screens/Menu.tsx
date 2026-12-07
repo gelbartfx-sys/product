@@ -70,7 +70,9 @@ function Root({ onNav, onClose }: { onNav: (s: MenuSection) => void; onClose: ()
   const [installed, setInstalled] = useState(false);
   useEffect(() => { void installWay().then((w) => setInstalled(w === 'installed')); }, []);
   const ways = [state.user.remindTg ? m.notifyWays.tg : '', state.user.pushDevices ? (state.user.pushDevices > 1 ? m.notifyWays.devices(state.user.pushDevices) : m.notifyWays.device) : ''].filter(Boolean);
-  const accessLine = state.user.coach && state.user.coachUntil
+  // Ики без даты — доступ для владельца и тестировщиков (FREE_ACCESS_IDS)
+  const accessLine = state.user.coach && !state.user.coachUntil ? t.access.free
+    : state.user.coach && state.user.coachUntil
     ? t.access.coach(new Date(state.user.coachUntil).toLocaleDateString(state.user.lang))
     : state.user.paid && state.user.subUntil
     ? t.access.sub(new Date(state.user.subUntil).toLocaleDateString(state.user.lang))
@@ -175,7 +177,8 @@ function Access() {
   const u = state.user;
   const v = state.journey;
   const lines: string[] = [];
-  if (u.coach && u.coachUntil) lines.push(t.access.coach(new Date(u.coachUntil).toLocaleDateString(u.lang)));
+  if (u.coach && !u.coachUntil) lines.push(t.access.free);
+  else if (u.coach && u.coachUntil) lines.push(t.access.coach(new Date(u.coachUntil).toLocaleDateString(u.lang)));
   else if (u.paid && u.subUntil) lines.push(t.access.sub(new Date(u.subUntil).toLocaleDateString(u.lang)));
   if (u.passes > 0) lines.push(t.access.passes(u.passes));
   if (!u.paid && v.paid && !u.passes) lines.push(t.access.cycle);
@@ -183,8 +186,8 @@ function Access() {
   return (
     <>
       <section className="tile tile-in" style={st(1)}>
-        {lines.map((l) => <p key={l} className="access-line"><Icon name={v.paid ? 'check' : 'lock'} size={15} />{l}</p>)}
-        {u.paid && <p className="note">{t.access.cancel}</p>}
+        {lines.map((l) => <p key={l} className="access-line"><Icon name={v.paid || u.coach ? 'check' : 'lock'} size={15} />{l}</p>)}
+        {u.paid && (u.coachUntil || u.subUntil) && <p className="note">{t.access.cancel}</p>}
       </section>
       {!u.paid && v.paid && <p className="note rise" style={st(2)}>{t.access.upgrade}</p>}
       {u.paid && !u.coach && <p className="note rise" style={st(2)}>{t.access.coachUp}</p>}

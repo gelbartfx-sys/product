@@ -231,6 +231,16 @@ export async function refCounts(userId: number) {
   return { invited: r?.invited ?? 0, rewarded: r?.rewarded ?? 0 };
 }
 
+/** Последний не возвращённый платёж человека — для /refund владельца. */
+export function lastPayment(userId: number) {
+  return db().first<{ charge_id: string; product: string; stars: number; created_at: string }>(
+    'SELECT charge_id, product, stars, created_at FROM payments WHERE user_id = ? AND refunded_at IS NULL ORDER BY created_at DESC LIMIT 1', userId);
+}
+
+export function markRefunded(chargeId: string) {
+  return db().run("UPDATE payments SET refunded_at = datetime('now') WHERE charge_id = ?", chargeId);
+}
+
 /**
  * Удалить аккаунт по просьбе человека: профиль, путь, ответы, разборы, переписку, события, подписки на уведомления.
  * Записи об оплатах остаются — это финансовый учёт, в них только id и сумма.

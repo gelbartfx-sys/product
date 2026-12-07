@@ -255,6 +255,7 @@ const ru = {
     upgrade: 'Чтобы после итога сразу перейти к следующей цели, без новой оплаты, — оформи подписку.',
     cancel: 'Подписку можно отменить в Telegram в любой момент — доступ сохранится до конца оплаченного месяца.',
     coach: (date: string) => `Ики подключён до ${date}. Продлевается сам`,
+    free: 'Полный доступ с Ики — без срока',
     coachUp: 'Хочешь, чтобы тебя вели по треку голосом? Подключи Ики — старая подписка перестанет продлеваться сама.',
   },
   account: {
@@ -720,6 +721,7 @@ const en: Dict = {
     upgrade: 'To move straight to the next goal after the review without paying again, subscribe.',
     cancel: 'You can cancel the subscription in Telegram at any time — access stays until the end of the paid month.',
     coach: (date) => `Iki is on until ${date}. Renews by itself`,
+    free: 'Full access with Iki — no end date',
     coachUp: 'Want to be led along the track by voice? Turn on Iki — the old subscription will stop renewing by itself.',
   },
   account: {

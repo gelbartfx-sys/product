@@ -2,7 +2,7 @@ import { Bot, InlineKeyboard, webhookCallback } from 'grammy';
 import { normalizeLang, type Lang } from '@karta/core';
 import { config, isAdmin, webhookSecret } from './config.js';
 import { addDocument } from './kb.js';
-import { access, confirmLoginCode, ensureUser, getJourney, getUser, kbClear, kbStats, lastCharge, recordPayment, saveJourney, track, updateUser } from './db.js';
+import { access, confirmLoginCode, ensureUser, getJourney, getUser, kbClear, kbStats, lastCharge, lastPayment, markRefunded, recordPayment, saveJourney, track, updateUser } from './db.js';
 import { LOGIN_CODE_RE } from './auth.js';
 import { rememberInviter, REF_DAYS } from './referral.js';
 
@@ -145,6 +145,30 @@ function register(b: Bot) {
     if (!admin(ctx.from)) return;
     await kbClear();
     await ctx.reply('База Ики очищена.');
+  });
+
+  // возврат звёзд: только владельцы. /refund — свой последний платёж (проверка оплаты), /refund <id> — последний платёж человека
+  b.command('refund', async (ctx) => {
+    if (!admin(ctx.from)) return;
+    const arg = ctx.match?.trim();
+    const uid = arg ? Number(arg) : ctx.from!.id;
+    if (!Number.isInteger(uid) || uid <= 0) return void (await ctx.reply('Формат: /refund или /refund <Telegram ID>'));
+    const p = await lastPayment(uid);
+    if (!p) return void (await ctx.reply('Платежей для возврата нет.'));
+    try {
+      await ctx.api.refundStarPayment(uid, p.charge_id);
+    } catch (e) {
+      return void (await ctx.reply(`Telegram не вернул звёзды: ${(e as Error).message}`));
+    }
+    await markRefunded(p.charge_id);
+    // доступ, купленный этим платежом, снимаем
+    const u = await getUser(uid);
+    if (u) {
+      if (p.product === 'goal') await updateUser(uid, { goal_passes: Math.max(0, u.goal_passes - 1) });
+      else await updateUser(uid, p.product === 'map' ? { sub_until: null } : { coach_until: null });
+    }
+    await track(uid, 'refund', { product: p.product, stars: p.stars, by: ctx.from!.id });
+    await ctx.reply(`Вернул ${p.stars} ⭐ за «${p.product}» (${p.created_at}). Доступ по этому платежу снят.`);
   });
 
   b.command('paysupport', (ctx) => ctx.reply(T[normalizeLang(ctx.from?.language_code)].support));
