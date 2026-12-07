@@ -64,6 +64,7 @@ function state(): State {
       coach: coachOn(), coachUntil: coachOn() ? subUntil() : null,
       remindTg: D().remindTg ?? true, pushDevices: 0,
       invite: { link: 'https://t.me/iki_path_bot?start=ref_demo', days: 7, invited: 0, rewarded: 0 },
+      switchBonus: 0,
     },
     price: 300,
     priceGoal: 150,

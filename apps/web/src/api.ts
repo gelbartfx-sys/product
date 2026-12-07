@@ -86,6 +86,7 @@ export interface State {
     remindTg: boolean; pushDevices: number;
     /** «Пригласи друга»: личная ссылка, дней с Ики в награду, сколько пришло и сколько прошли тесты */
     invite: { link: string; days: number; invited: number; rewarded: number };
+    switchBonus: number;
   };
   price: number;      // подписка, звёзд в месяц
   priceGoal: number;  // одна цель, звёзд разово

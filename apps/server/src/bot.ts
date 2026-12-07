@@ -2,7 +2,7 @@ import { Bot, InlineKeyboard, webhookCallback } from 'grammy';
 import { normalizeLang, type Lang } from '@karta/core';
 import { config, isAdmin, webhookSecret } from './config.js';
 import { addDocument } from './kb.js';
-import { access, confirmLoginCode, ensureUser, funnelStats, getJourney, getUser, kbClear, kbStats, lastCharge, lastPayment, markRefunded, recordPayment, saveJourney, track, updateUser } from './db.js';
+import { access, confirmLoginCode, ensureUser, funnelStats, switchBonus, getJourney, getUser, kbClear, kbStats, lastCharge, lastPayment, markRefunded, recordPayment, saveJourney, track, updateUser } from './db.js';
 import { LOGIN_CODE_RE } from './auth.js';
 import { rememberInviter, REF_DAYS } from './referral.js';
 import { alertOwner } from './alerts.js';
@@ -233,9 +233,14 @@ function register(b: Bot) {
       if (row && d?.plan && !d.plan.pass && !access(row).mapActive) await saveJourney(u, { ...d, plan: { ...d.plan, pass: true } });
       else await updateUser(u, { goal_passes: (row?.goal_passes ?? 0) + 1 });
     } else {
-      const until = (sp.subscription_expiration_date
-        ? new Date(sp.subscription_expiration_date * 1000)
-        : new Date(Date.now() + 30 * 24 * 3600 * 1000)).toISOString();
+      // подарок за переход с разовой цели: срок подписки длиннее на SWITCH_BONUS_DAYS — при первой оплате и при каждом продлении,
+      // иначе дата продления от Telegram перекрыла бы подарок; после отмены доступ держится эти дни сверх оплаченного
+      const bonus = await switchBonus(u);
+      if (bonus.eligible) await track(u, 'switch_bonus', { product: p, days: config.switchBonusDays });
+      const extra = bonus.eligible || bonus.given ? config.switchBonusDays * 24 * 3600 * 1000 : 0;
+      const until = new Date((sp.subscription_expiration_date
+        ? sp.subscription_expiration_date * 1000
+        : Date.now() + 30 * 24 * 3600 * 1000) + extra).toISOString();
       await updateUser(u, p === 'map' ? { sub_until: until } : { coach_until: until });
       // перешёл на Ики — старая подписка не продлевается: Ики уже включает путь
       if (p === 'coach' && row && row.sub_until && new Date(row.sub_until).getTime() > Date.now()) {

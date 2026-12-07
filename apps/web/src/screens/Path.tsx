@@ -585,6 +585,7 @@ export function PlanChoice({ i0 = 0, only }: { i0?: number; only?: 'map' | 'upgr
             <span className="pc-price"><Count value={o.price} /> ⭐ <small>{o.c.price}</small></span>
           </span>
           <span className="pc-text">{o.c.text}</span>
+          {o.id !== 'goal' && state.user.switchBonus > 0 && <span className="pc-bonus">{pw.bonus(state.user.switchBonus)}</span>}
         </button>
       ))}
       <button className="btn primary emerald wide tile-in" style={st(i0 + opts.length)} disabled={busy} onClick={onBuy}>{pw.buy[pick]}</button>

@@ -5,7 +5,7 @@ import { authFromHeader, LOGIN_CODE_RE, signSession } from './auth.js';
 import { config } from './config.js';
 import {
   access, addCoachMessage, addPushSub, getReading, saveReading, clearCoach, coachCountToday, coachHistory, deletePushSub, deleteUser, ensureUser, getJourney, getUser,
-  pushCount, pushSubs, saveJourney, takeLoginCode, track, updateUser, type UserRow,
+  pushCount, pushSubs, saveJourney, switchBonus, takeLoginCode, track, updateUser, type UserRow,
 } from './db.js';
 import { createInvoice, notifyRefReward, PRODUCTS, type Product } from './bot.js';
 import { inviteInfo, rewardInvite } from './referral.js';
@@ -101,6 +101,8 @@ async function state(u: UserRow, date?: string | null) {
       remindTg: !!u.remind_tg,
       pushDevices: await pushCount(u.id),
       invite: await inviteInfo(u),
+      // подарок к подписке за уже пройденную разовую цель (дней; 0 — не положен)
+      switchBonus: (await switchBonus(u.id)).eligible ? config.switchBonusDays : 0,
     },
     price: config.priceMapMonth,
     priceGoal: config.priceGoal,

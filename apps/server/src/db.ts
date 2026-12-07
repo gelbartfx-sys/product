@@ -123,6 +123,16 @@ export function recordPayment(chargeId: string, userId: number, product: string,
   return db().run('INSERT OR IGNORE INTO payments (charge_id, user_id, product, stars) VALUES (?, ?, ?, ?)', chargeId, userId, product, stars);
 }
 
+/**
+ * Подарок за переход с разовой цели на подписку: есть оплаченная (не возвращённая) разовая цель.
+ * given — подарок уже выдан (он остаётся с человеком: каждый срок подписки длиннее на эти дни).
+ */
+export async function switchBonus(userId: number) {
+  const goal = await db().first<{ x: number }>(`SELECT 1 AS x FROM payments WHERE user_id = ? AND product = 'goal' AND refunded_at IS NULL LIMIT 1`, userId);
+  const given = await db().first<{ x: number }>(`SELECT 1 AS x FROM events WHERE user_id = ? AND name = 'switch_bonus' LIMIT 1`, userId);
+  return { eligible: !!goal && !given, given: !!given };
+}
+
 /** Последняя оплата подписки — чтобы при переходе на Ики не списывать старую подписку дважды. */
 export async function lastCharge(userId: number, product: string) {
   return (await db().first<{ charge_id: string }>('SELECT charge_id FROM payments WHERE user_id = ? AND product = ? ORDER BY created_at DESC LIMIT 1', userId, product))?.charge_id;

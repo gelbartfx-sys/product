@@ -597,6 +597,7 @@ button.goal-head { width: 100%; text-align: left; }
 .pc-price { margin-left: auto; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pc-price small { font-size: 12px; color: var(--muted); font-weight: 500; }
 .pc-text { font-size: 13.5px; color: var(--soft); padding-left: 30px; }
+.pc-bonus { display: block; padding-left: 30px; font-size: 13px; font-weight: 600; color: var(--mint); }
 
 .hist-row { display: flex; align-items: center; gap: 14px; }
 .hist-row .road-body b { line-height: 1.3; }

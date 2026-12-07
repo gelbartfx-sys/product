@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { applyEnv } from './config.js';
-import { useSql, ensureUser, updateUser, saveJourney, getUser, confirmLoginCode, pushSubs, track, recordPayment, markRefunded, funnelStats, ownerIds, alertDue } from './db.js';
+import { useSql, ensureUser, updateUser, saveJourney, getUser, confirmLoginCode, pushSubs, track, recordPayment, markRefunded, funnelStats, ownerIds, alertDue, switchBonus } from './db.js';
 import { nodeSqlite } from './sqlite.js';
 import { api, publicApi } from './api.js';
 import { signSession, verifySession } from './auth.js';
@@ -207,4 +207,18 @@ test('оповещения владельцу: @имя находится по �
   assert.equal(await alertDue('test-kind'), true);
   assert.equal(await alertDue('test-kind'), false);
   assert.equal(await alertDue('other-kind'), true);
+});
+
+test('подарок за переход: после разовой цели первая подписка и продления длиннее на 14 дней, без разовой — нет', async () => {
+  await ensureUser(801, 'ru'); await ensureUser(802, 'ru');
+  assert.deepEqual(await switchBonus(801), { eligible: false, given: false });
+  await recordPayment('sb-goal', 801, 'goal', 150);
+  assert.deepEqual(await switchBonus(801), { eligible: true, given: false });
+  const st = await (await api.request('/state', auth('tma dev:801'))).json();
+  assert.equal(st.user.switchBonus, 14);
+  await track(801, 'switch_bonus', { product: 'map', days: 14 });
+  assert.deepEqual(await switchBonus(801), { eligible: false, given: true });
+  // разовая цель возвращена — подарок не положен
+  await recordPayment('sb-goal2', 802, 'goal', 150); await markRefunded('sb-goal2');
+  assert.deepEqual(await switchBonus(802), { eligible: false, given: false });
 });
