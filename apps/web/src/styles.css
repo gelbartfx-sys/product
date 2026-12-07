@@ -779,3 +779,9 @@ img.avatar { display: block; object-fit: cover; background: var(--tile); }
 .reading h3 { margin: 18px 0 6px; font-size: 17px; }
 .reading p, .reading li { font-size: 15px; line-height: 1.6; color: var(--text); }
 .reading ul { padding-left: 20px; margin: 6px 0; }
+
+/* карточка «поделись сильной стороной» */
+.share-card { display: flex; flex-direction: column; gap: 10px; }
+.share-card .muted { font-size: 14px; line-height: 1.45; }
+.share-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.share-actions .btn { flex: 1 1 140px; }

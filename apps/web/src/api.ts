@@ -217,6 +217,12 @@ const realApi = {
   coach: () => req<CoachState>('GET', '/coach'),
   coachSend,
   voiceSend,
+  /** Сохранить карточку для сторис — в ответ прямая ссылка на картинку. */
+  card: async (png: Blob) => { // JPEG карточки
+    const res = await fetch(`${BASE}/api/card`, { method: 'POST', headers: { authorization: authHeader(), 'content-type': 'image/jpeg' }, body: png });
+    if (!res.ok) throw new Error(`card ${res.status}`);
+    return (await res.json()) as { url: string };
+  },
   readingGet: () => req<{ text: string | null }>('GET', '/reading'),
   readingMake,
   coachClear: () => req<{ ok: boolean }>('DELETE', '/coach'),

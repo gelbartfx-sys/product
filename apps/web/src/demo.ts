@@ -165,6 +165,7 @@ export const demoApi = {
   readingGet: async () => ({ text: null }),
   // разбор собирает модель на сервере — в демо его нет
   readingMake: async () => { throw new Error('coach_disabled'); },
+  card: async (): Promise<{ url: string }> => { throw new Error('demo'); },
   voiceSend: async () => null, // в демо голос распознаёт сам Claude (call.ts → DemoCall)
   coachClear: async () => { D().coachLog = []; D().coachMemo = null; save(); return { ok: true }; },
   tts: async () => null,

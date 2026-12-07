@@ -5,7 +5,7 @@ import { authFromHeader, LOGIN_CODE_RE, signSession } from './auth.js';
 import { config } from './config.js';
 import {
   access, addCoachMessage, addPushSub, getReading, saveReading, clearCoach, coachCountToday, coachHistory, deletePushSub, deleteUser, ensureUser, getJourney, getUser,
-  pushCount, pushSubs, saveJourney, switchBonus, takeLoginCode, track, updateUser, type UserRow,
+  getCard, pushCount, pushSubs, saveCard, saveJourney, switchBonus, takeLoginCode, track, updateUser, type UserRow,
 } from './db.js';
 import { createInvoice, notifyRefReward, PRODUCTS, type Product } from './bot.js';
 import { inviteInfo, rewardInvite } from './referral.js';
@@ -34,6 +34,20 @@ publicApi.get('/config', (c) => c.json({ botUsername: config.botUsername || null
  * человек нажал в боте «Да, войти» (bot.ts) — здесь приложение раз в пару секунд спрашивает, подтверждён ли код.
  * Код одноразовый и живёт 10 минут; в ответ — подписанный токен входа.
  */
+// карточка для сторис: Telegram берёт картинку по прямой HTTPS-ссылке, поэтому она открыта без входа, но по случайному ключу
+publicApi.get('/card/:file', async (c) => {
+  const m = /^([0-9a-f]{24})\.jpg$/.exec(c.req.param('file'));
+  const png = m ? await getCard(m[1]) : undefined;
+  if (!png) return c.text('not found', 404);
+  const bytes = Uint8Array.from(atob(png), (ch) => ch.charCodeAt(0));
+  return c.body(bytes, 200, {
+    'Content-Type': 'image/jpeg',
+    'Cache-Control': 'public, max-age=300',
+    'Access-Control-Allow-Origin': '*',
+    'Content-Disposition': 'inline; filename="iki.jpg"',
+  });
+});
+
 publicApi.post('/login/poll', async (c) => {
   const { code } = await c.req.json<{ code?: string }>().catch(() => ({ code: undefined }));
   if (typeof code !== 'string' || !LOGIN_CODE_RE.test(code)) return c.json({ error: 'bad_code' }, 400);
@@ -258,6 +272,19 @@ api.post('/session', (c) => {
 /* ---------- пуш-уведомления ---------- */
 
 /** Подписка этого устройства (браузер или приложение со значка). */
+const JPEG_SIG = [0xff, 0xd8, 0xff];
+/** Сохранить карточку, нарисованную в приложении: только JPEG до 600 КБ, одна на человека. */
+api.post('/card', async (c) => {
+  const u = c.get('user');
+  const buf = new Uint8Array(await c.req.arrayBuffer());
+  if (buf.length < 100 || buf.length > 600_000 || JPEG_SIG.some((b, i) => buf[i] !== b)) return c.json({ error: 'bad_image' }, 400);
+  let bin = '';
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  const key = await saveCard(u.id, btoa(bin));
+  await track(u.id, 'card_saved');
+  return c.json({ url: `${new URL(c.req.url).origin}/api/card/${key}.jpg` });
+});
+
 api.post('/push', async (c) => {
   const u = c.get('user');
   if (!vapidPublicKey()) return c.json({ error: 'push_disabled' }, 503);

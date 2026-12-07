@@ -283,6 +283,19 @@ export async function funnelStats(days: number) {
   };
 }
 
+/** Карточка для сторис: одна на человека, ключ сохраняется между перерисовками (ссылки в уже выложенных сторис не ломаются). */
+export async function saveCard(userId: number, png: string) { // png — base64 картинки (JPEG; имя колонки историческое)
+  const old = await db().first<{ key: string }>('SELECT key FROM cards WHERE user_id = ?', userId);
+  const key = old?.key ?? Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+  if (old) await db().run(`UPDATE cards SET png = ?, created_at = datetime('now') WHERE user_id = ?`, png, userId);
+  else await db().run('INSERT INTO cards (key, user_id, png) VALUES (?, ?, ?)', key, userId, png);
+  return key;
+}
+
+export async function getCard(key: string) {
+  return (await db().first<{ png: string }>('SELECT png FROM cards WHERE key = ?', key))?.png;
+}
+
 /** Telegram ID владельцев из ADMIN_IDS: числа как есть, @имена — по тем, кто уже заходил в бота. */
 export async function ownerIds(list: string) {
   const items = list.split(/[\s,]+/).filter(Boolean);
@@ -319,6 +332,6 @@ export function markRefunded(chargeId: string) {
  * Записи об оплатах остаются — это финансовый учёт, в них только id и сумма.
  */
 export async function deleteUser(id: number) {
-  for (const t of ['answers', 'readings', 'coach_messages', 'events', 'push_subs', 'login_codes']) await db().run(`DELETE FROM ${t} WHERE user_id = ?`, id);
+  for (const t of ['answers', 'readings', 'coach_messages', 'events', 'push_subs', 'login_codes', 'cards']) await db().run(`DELETE FROM ${t} WHERE user_id = ?`, id);
   await db().run('DELETE FROM users WHERE id = ?', id);
 }

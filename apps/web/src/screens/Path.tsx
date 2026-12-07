@@ -7,7 +7,8 @@ import { api, type Product } from '../api';
 import { useApp, scrollTop } from '../ctx';
 import { Choice, Count, Icon, ListenButton, Ring, Scale, Sheet, Spinner, StepBar, Toggle, st } from '../components';
 import { Bars, Facts, Heat, Level3, Meter, Metric, Week7, WeekStrip } from '../viz';
-import { DEMO, haptic, tg } from '../tg';
+import { DEMO, haptic, shareLink, tg } from '../tg';
+import { drawCard } from '../card';
 import { demoCreator } from '../demo';
 import { Buddy } from '../buddy';
 import { takeLink } from '../deeplink';
@@ -409,7 +410,7 @@ function GrowthDetail({ v }: { v: WithResult }) {
 
 /** Карта: показатели и карточки; каждая карточка открывает подробный экран. */
 export function MapView({ v, i0 = 2 }: { v: WithResult; i0?: number }) {
-  const { t } = useApp();
+  const { t, state } = useApp();
   const [pick, setPick] = useState<Opened | null>(null);
   const prof = v.profile;
   if (pick) {
@@ -446,7 +447,66 @@ export function MapView({ v, i0 = 2 }: { v: WithResult; i0?: number }) {
         {v.result.growth.text ? <p className="clamp">{v.result.growth.text}</p> : <p className="locked-line"><Icon name="lock" size={14} />{t.result.growthLocked}</p>}
       </button>
       {answered === 9 && <Reading i0={i0 + 8} />}
+      {answered === 9 && !DEMO && state.user.invite.link && <ShareStrength title={v.result.strengths[0].title} text={v.result.strengths[0].text} i0={i0 + 9} />}
     </>
+  );
+}
+
+/**
+ * Карточка сильной стороны: рисуется в приложении, хранится на сервере по случайному ключу.
+ * В Telegram — сторис (ссылка-виджет только у Premium) или отправка другу; в браузере — системное «Поделиться».
+ */
+function ShareStrength({ title, text, i0 }: { title: string; text: string; i0: number }) {
+  const { t, state } = useApp();
+  const k = t.share;
+  const link = state.user.invite.link;
+  const bot = link.match(/t\.me\/([^?]+)/)?.[1] ?? 'iki_path_bot';
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const canStory = !!tg?.shareToStory && (tg.isVersionAtLeast?.('7.8') ?? false);
+  const make = () => drawCard({ kicker: k.kicker, title, text, cta: k.cta, foot: k.foot(bot) });
+  const story = async () => {
+    haptic();
+    setErr('');
+    setBusy(true);
+    try {
+      const { url } = await api.card(await make());
+      const premium = !!tg?.initDataUnsafe.user?.is_premium;
+      tg!.shareToStory!(url, { text: k.caption(title, link).slice(0, premium ? 2048 : 200), ...(premium ? { widget_link: { url: link, name: 'iki' } } : {}) });
+      void api.event('card_story');
+    } catch {
+      setErr(k.failed);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const chat = async () => {
+    haptic();
+    setErr('');
+    // вне Telegram — картинкой через системное «Поделиться», если браузер умеет файлы
+    if (!tg && navigator.canShare) {
+      try {
+        const file = new File([await make()], 'iki.jpg', { type: 'image/jpeg' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], text: `${k.message(title)} ${link}` });
+          void api.event('card_share');
+          return;
+        }
+      } catch { /* закрыли окно — ниже обычная ссылка */ }
+    }
+    void shareLink(link, k.message(title));
+    void api.event('card_chat');
+  };
+  return (
+    <section className="tile share-card tile-in" style={st(i0)}>
+      <span className="kicker"><Icon name="send" size={14} />{k.title}</span>
+      <p className="muted">{k.lead}</p>
+      <div className="share-actions">
+        {canStory && <button className="btn primary emerald" disabled={busy} onClick={story}>{busy ? k.busy : k.story}</button>}
+        <button className={canStory ? 'btn ghost' : 'btn primary emerald'} onClick={chat}>{k.chat}</button>
+      </div>
+      {err && <p className="note err">{err}</p>}
+    </section>
   );
 }
 

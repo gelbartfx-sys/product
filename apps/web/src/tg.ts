@@ -10,7 +10,9 @@ export const DEMO = import.meta.env.MODE === 'demo';
 export type HomeScreenStatus = 'unsupported' | 'unknown' | 'added' | 'missed';
 interface TgWebApp {
   initData: string;
-  initDataUnsafe: { user?: { language_code?: string; first_name?: string; photo_url?: string }; start_param?: string };
+  initDataUnsafe: { user?: { language_code?: string; first_name?: string; photo_url?: string; is_premium?: boolean }; start_param?: string };
+  // сторис из мини-приложения (Bot API 7.8): ссылка-виджет — только у Premium, подпись до 200 знаков
+  shareToStory?: (mediaUrl: string, params?: { text?: string; widget_link?: { url: string; name?: string } }) => void;
   platform?: string;
   isVersionAtLeast?: (v: string) => boolean;
   openLink?: (url: string, opts?: { try_instant_view?: boolean }) => void;

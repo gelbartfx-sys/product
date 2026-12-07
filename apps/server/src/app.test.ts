@@ -222,3 +222,22 @@ test('подарок за переход: после разовой цели п�
   await recordPayment('sb-goal2', 802, 'goal', 150); await markRefunded('sb-goal2');
   assert.deepEqual(await switchBonus(802), { eligible: false, given: false });
 });
+
+test('карточка для сторис: только JPEG, ссылка по случайному ключу без входа, одна на человека', async () => {
+  await ensureUser(901, 'ru');
+  const png = new Uint8Array(200); png.set([0xff, 0xd8, 0xff, 0xe0]); png[199] = 7;
+  const up = await (await api.request('/card', auth('tma dev:901', { method: 'POST', body: png, headers: { 'content-type': 'image/png' } }))).json();
+  const key = /\/api\/card\/([0-9a-f]{24})\.jpg$/.exec(up.url)?.[1];
+  assert.ok(key, up.url);
+  assert.ok(!up.url.includes('901'));
+  const res = await publicApi.request(`/card/${key}.jpg`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(new Uint8Array(await res.arrayBuffer()), png);
+  // перерисовка — тот же ключ, ссылки в выложенных сторис не ломаются
+  png[199] = 9;
+  const again = await (await api.request('/card', auth('tma dev:901', { method: 'POST', body: png }))).json();
+  assert.equal(again.url, up.url);
+  assert.equal((await api.request('/card', auth('tma dev:901', { method: 'POST', body: new TextEncoder().encode('<svg>'.repeat(40)) }))).status, 400);
+  assert.equal((await publicApi.request('/card/zzz.jpg')).status, 404);
+});
