@@ -276,3 +276,15 @@ test('четыре ступени целей: первые четыре цикл
     }
   }
 });
+
+test('совместимость: текст есть для любой пары стилей, общая сильная сторона названа, без слов системы', async () => {
+  const { compat } = await import('./compat.js');
+  const ids = Array.from({ length: 22 }, (_, i) => i + 1);
+  for (const lang of ['ru', 'en'] as const) for (const a of ids) for (const b of ids) {
+    const r = compat([a, (a % 22) + 1, ((a + 5) % 22) + 1], [b, (b % 22) + 1, ((b + 9) % 22) + 1], lang);
+    assert.ok(r.pair && r.pair.length > 20, `${lang} ${a}/${b}`);
+    assert.ok(!/матриц|энерги|аркан|карм|matrix|energy|arcan|karma/i.test(r.pair + r.together + (r.shared ?? '')));
+  }
+  assert.match(compat([16, 14, 20], [3, 16, 7], 'ru').shared!, /«Реформатор»/);
+  assert.equal(compat([16, 14, 20], [3, 9, 7], 'ru').shared, null);
+});

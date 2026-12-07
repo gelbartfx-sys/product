@@ -1,11 +1,11 @@
 import { Hono, type Context } from 'hono';
 import { stream } from 'hono/streaming';
-import { apply, parseBirthDate, normalizeLang, sanitizeJourney, view, LANGS, type Ctx, type JourneyAction, type Lang } from '@karta/core';
+import { apply, compat, parseBirthDate, normalizeLang, sanitizeJourney, strengthIds, strengthText, view, LANGS, type Ctx, type JourneyAction, type Lang } from '@karta/core';
 import { authFromHeader, LOGIN_CODE_RE, signSession } from './auth.js';
 import { config } from './config.js';
 import {
   access, addCoachMessage, addPushSub, getReading, saveReading, clearCoach, coachCountToday, coachHistory, deletePushSub, deleteUser, ensureUser, getJourney, getUser,
-  getCard, pushCount, pushSubs, saveCard, saveJourney, switchBonus, takeLoginCode, track, updateUser, type UserRow,
+  friendsOf, getCard, pushCount, pushSubs, saveCard, saveJourney, switchBonus, takeLoginCode, track, updateUser, type UserRow,
 } from './db.js';
 import { createInvoice, notifyRefReward, PRODUCTS, type Product } from './bot.js';
 import { inviteInfo, rewardInvite } from './referral.js';
@@ -117,6 +117,7 @@ async function state(u: UserRow, date?: string | null) {
       invite: await inviteInfo(u),
       // подарок к подписке за уже пройденную разовую цель (дней; 0 — не положен)
       switchBonus: (await switchBonus(u.id)).eligible ? config.switchBonusDays : 0,
+      compat: !!u.compat,
     },
     price: config.priceMapMonth,
     priceGoal: config.priceGoal,
@@ -134,12 +135,13 @@ api.get('/state', async (c) => c.json(await state(c.get('user'), c.req.query('da
 /** Дата рождения, согласие, язык, часовой пояс — то, что хранится в профиле пользователя. */
 api.post('/profile', async (c) => {
   const u = c.get('user');
-  const body = await c.req.json<{ birthDate?: string; consent?: boolean; lang?: string; tzOffset?: number; remindHour?: number; remindTg?: boolean; date?: string }>();
+  const body = await c.req.json<{ birthDate?: string; consent?: boolean; lang?: string; tzOffset?: number; remindHour?: number; remindTg?: boolean; compat?: boolean; date?: string }>();
   const patch: Parameters<typeof updateUser>[1] = {};
   if (body.lang) patch.lang = normalizeLang(body.lang);
   if (Number.isInteger(body.tzOffset) && Math.abs(body.tzOffset!) <= 14 * 60) patch.tz_offset = body.tzOffset;
   if (Number.isInteger(body.remindHour) && body.remindHour! >= -1 && body.remindHour! <= 23) patch.remind_hour = body.remindHour; // -1 — выключены
   if (typeof body.remindTg === 'boolean') patch.remind_tg = body.remindTg ? 1 : 0;
+  if (typeof body.compat === 'boolean') patch.compat = body.compat ? 1 : 0;
   if (body.birthDate) {
     if (!body.consent && !u.consent_at) return c.json({ error: 'consent_required' }, 400);
     try {
@@ -272,6 +274,24 @@ api.post('/session', (c) => {
 /* ---------- пуш-уведомления ---------- */
 
 /** Подписка этого устройства (браузер или приложение со значка). */
+/**
+ * Совместимость с друзьями по ссылке-приглашению: только когда у обоих готова карта и никто не выключил.
+ * Другу видны лишь имя и названия сильных сторон — без даты рождения и без расчёта.
+ */
+api.get('/friends', async (c) => {
+  const u = c.get('user');
+  const mine = strengthIds(getJourney(u), ctxOf(u));
+  if (!u.compat || !mine) return c.json({ friends: [] });
+  const out = [];
+  for (const f of await friendsOf(u.id)) {
+    const theirs = strengthIds(getJourney(f), ctxOf(f));
+    if (!theirs) continue;
+    const title = (id: number) => strengthText(id, u.lang).title;
+    out.push({ name: f.name || f.tg_name || (u.lang === 'ru' ? 'Друг' : 'Friend'), me: mine.map(title), them: theirs.map(title), ...compat(mine, theirs, u.lang) });
+  }
+  return c.json({ friends: out });
+});
+
 const JPEG_SIG = [0xff, 0xd8, 0xff];
 /** Сохранить карточку, нарисованную в приложении: только JPEG до 600 КБ, одна на человека. */
 api.post('/card', async (c) => {

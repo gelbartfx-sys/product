@@ -263,3 +263,31 @@ test('письма возврата: 3, 7 и 14 день после конца �
   await track(1001, 'winback', { key: k1 });
   assert.equal(await winbackSent(1001, k1), true);
 });
+
+test('совместимость: друзья по ссылке в обе стороны видят друг друга, только при готовых картах и если не выключено', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const c = { birthDate: '1990-05-17', lang: 'ru' as const, paid: false, today };
+  const runJ = (d: JourneyData, a: JourneyAction) => { const r = apply(d, a, c); if ('error' in r) throw new Error(r.error); return r.data; };
+  let d = runJ(emptyJourney(), { type: 'profile', profile: { situation: 0, sphere: 1, minutes: 20, days: 5, mood: 6 } });
+  for (const b of TEST_BLOCKS) for (const q of b.questions) d = runJ(d, { type: 'answer', q, answer: { selected: [0, 1] } });
+  await ensureUser(1101, 'ru'); await ensureUser(1102, 'ru'); await ensureUser(1103, 'ru');
+  await updateUser(1101, { birth_date: '1990-05-17', name: 'Аня' });
+  await updateUser(1102, { birth_date: '1988-11-02', name: 'Боря', ref_by: 1101 });
+  await updateUser(1103, { birth_date: '1995-07-21', ref_by: 1101 }); // карта ещё не готова
+  await saveJourney(1101, d); await saveJourney(1102, d);
+  const get = async (id: number) => (await (await api.request('/friends', auth(`tma dev:${id}`))).json()).friends;
+  const a = await get(1101);
+  assert.equal(a.length, 1);
+  assert.equal(a[0].name, 'Боря');
+  assert.equal(a[0].me.length, 3);
+  assert.ok(a[0].pair.length > 20 && a[0].together.includes('«'));
+  const b = await get(1102);
+  assert.equal(b[0].name, 'Аня');
+  // Боря выключил — пропадает у обоих
+  await updateUser(1102, { compat: 0 });
+  assert.equal((await get(1101)).length, 0);
+  assert.equal((await get(1102)).length, 0);
+  // в ответе нет даты рождения и чисел расчёта
+  await updateUser(1102, { compat: 1 });
+  assert.ok(!JSON.stringify(await get(1101)).match(/1988|\b\d{1,2}\b/));
+});

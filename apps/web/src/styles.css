@@ -785,3 +785,12 @@ img.avatar { display: block; object-fit: cover; background: var(--tile); }
 .share-card .muted { font-size: 14px; line-height: 1.45; }
 .share-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .share-actions .btn { flex: 1 1 140px; }
+
+/* совместимость с друзьями */
+.compat { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.compat .muted { font-size: 14px; line-height: 1.45; }
+.compat-item { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; background: rgba(62, 240, 160, .06); box-shadow: inset 0 0 0 1px var(--mint-line); }
+.compat-item p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--soft); }
+.compat-names { font-size: 12.5px; color: var(--muted); }
+.compat-together { color: var(--mint) !important; font-weight: 600; }
+.compat .consent small { display: block; font-size: 12px; margin-top: 2px; }

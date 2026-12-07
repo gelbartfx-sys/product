@@ -52,6 +52,7 @@ export interface UserRow {
   remind_tg: number;
   ref_by: number | null;
   ref_rewarded: number;
+  compat: number; // 1 — друзья по ссылке видят совместимость
 }
 
 export function getUser(id: number) {
@@ -65,7 +66,7 @@ export async function ensureUser(id: number, lang: Lang, source?: string | null)
 }
 
 const UPDATABLE = ['lang', 'birth_date', 'consent_at', 'form_json', 'form_done', 'ikigai_paid', 'sub_until', 'tz_offset', 'remind_hour', 'last_remind', 'journey_json', 'goal_passes', 'plan_active',
-  'tg_name', 'tg_username', 'name', 'gender', 'city', 'email', 'phone', 'contacts_consent_at', 'news', 'coach_until', 'coach_memo', 'tg_photo', 'remind_tg', 'ref_by', 'ref_rewarded'] as const;
+  'tg_name', 'tg_username', 'name', 'gender', 'city', 'email', 'phone', 'contacts_consent_at', 'news', 'coach_until', 'coach_memo', 'tg_photo', 'remind_tg', 'ref_by', 'ref_rewarded', 'compat'] as const;
 type Updatable = (typeof UPDATABLE)[number];
 
 export async function updateUser(id: number, patch: Partial<Pick<UserRow, Updatable>>) {
@@ -304,6 +305,13 @@ export function lapsedCandidates() {
 /** Письмо возврата с этим ключом уже уходило? (ключ — день паузы и дата конца доступа, чтобы после новой подписки всё началось заново) */
 export async function winbackSent(userId: number, key: string) {
   return !!(await db().first<{ x: number }>(`SELECT 1 AS x FROM events WHERE user_id = ? AND name = 'winback' AND meta = ? LIMIT 1`, userId, JSON.stringify({ key })));
+}
+
+/** Друзья по ссылке-приглашению в обе стороны (кого пригласил и кто пригласил), у кого совместимость не выключена. */
+export function friendsOf(userId: number) {
+  return db().all<UserRow>(
+    `SELECT * FROM users WHERE compat = 1 AND id != ? AND (ref_by = ? OR id = (SELECT ref_by FROM users WHERE id = ?)) ORDER BY created_at DESC LIMIT 20`,
+    userId, userId, userId);
 }
 
 /** Telegram ID владельцев из ADMIN_IDS: числа как есть, @имена — по тем, кто уже заходил в бота. */

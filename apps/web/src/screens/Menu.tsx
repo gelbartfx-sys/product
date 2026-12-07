@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { DAYS, MINUTES, PROFILE_TEXT, type JourneyView } from '@karta/core';
-import { api } from '../api';
+import { api, type Friend } from '../api';
 import { useApp, type MenuSection } from '../ctx';
 import { Choice, Count, Icon, Ring, Sheet, Toggle, st } from '../components';
 import { Facts } from '../viz';
@@ -301,6 +301,40 @@ function Invite() {
         <div className="tile stat"><b><Count value={v.invited} /></b><span className="muted">{k.invited}</span></div>
         <div className="tile stat"><b><Count value={v.rewarded} /></b><span className="muted">{k.rewarded}</span></div>
       </div>
+      <Friends />
     </>
+  );
+}
+
+/** Совместимость с друзьями по ссылке: как сильные стороны дополняют друг друга; можно выключить. */
+function Friends() {
+  const { t, state, setState } = useApp();
+  const k = t.invite;
+  const [list, setList] = useState<Friend[] | null>(null);
+  useEffect(() => { api.friends().then((r) => setList(r.friends)).catch(() => setList([])); }, [state.user.compat]);
+  const toggle = async () => {
+    haptic();
+    setState(await api.profile({ compat: !state.user.compat }));
+  };
+  return (
+    <section className="tile compat tile-in" style={st(4)}>
+      <span className="kicker"><Icon name="spark" size={14} />{k.compatTitle}</span>
+      <p className="muted">{k.compatLead}</p>
+      {state.user.compat && list?.length === 0 && <p className="note">{k.compatEmpty}</p>}
+      {state.user.compat && list?.map((f) => (
+        <div key={f.name + f.them.join()} className="compat-item">
+          <b>{k.compatYou} + {f.name}</b>
+          <span className="compat-names">{k.compatYou}: {f.me.join(', ')}</span>
+          <span className="compat-names">{f.name}: {f.them.join(', ')}</span>
+          {f.shared && <p>{f.shared}</p>}
+          <p>{f.pair}</p>
+          <p className="compat-together">{f.together}</p>
+        </div>
+      ))}
+      <div className="consent">
+        <span>{k.compatToggle}<small className="muted"> {k.compatNote}</small></span>
+        <Toggle on={state.user.compat} label={k.compatToggle} onChange={toggle} />
+      </div>
+    </section>
   );
 }

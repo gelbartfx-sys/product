@@ -8,5 +8,6 @@ export * from './spheres.js';
 export * from './journeyText.js';
 export * from './journey.js';
 export * from './rank.js';
+export * from './compat.js';
 export * from './coach.js';
 export * from './transfer.js';

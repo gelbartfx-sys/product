@@ -135,6 +135,13 @@ function energies(birthDate: string) {
 
 const lower = (s?: string) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : '');
 
+/** Три сильные стороны человека (номера качеств) — та же логика, что на карте: набор по дате, порядок по ответам при флаге. */
+export function strengthIds(d: JourneyData, c: Ctx): number[] | null {
+  if (!c.birthDate || !testsDone(d)) return null;
+  const e = energies(c.birthDate);
+  return c.byAnswers ? rankByAnswers(e.pool, d.answers).picked : e.strengths;
+}
+
 /** Ответ человека на вопрос: сначала главные, потом остальные, потом свой вариант. */
 function picks(d: JourneyData, q: number, lang: Lang, n = 2): string[] {
   const a = d.answers[q];

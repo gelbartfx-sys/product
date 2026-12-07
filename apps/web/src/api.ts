@@ -87,6 +87,7 @@ export interface State {
     /** «Пригласи друга»: личная ссылка, дней с Ики в награду, сколько пришло и сколько прошли тесты */
     invite: { link: string; days: number; invited: number; rewarded: number };
     switchBonus: number;
+    compat: boolean;
   };
   price: number;      // подписка, звёзд в месяц
   priceGoal: number;  // одна цель, звёзд разово
@@ -131,6 +132,9 @@ async function voiceSend(wav: Blob, before: string, onYou: (text: string) => voi
 }
 
 /** Итог ответа Ики: запомнил ли он что-то и какие задачи отметил сделанными. */
+/** Совместимость с другом по ссылке-приглашению: только имена и названия сильных сторон. */
+export interface Friend { name: string; me: string[]; them: string[]; shared: string | null; pair: string; together: string }
+
 export interface Reply { memo: boolean; checked: string[]; changed: string[] }
 
 /** Поток ответа Ики (NDJSON): { you }, { t }, { done, memo, checked } или { error }. null — поток кончился без ответа (ничего не услышали). */
@@ -205,7 +209,7 @@ export function localDate(d = new Date()) {
 
 const realApi = {
   state: () => req<State>('GET', `/state?date=${localDate()}`),
-  profile: (p: { birthDate?: string; consent?: boolean; lang?: Lang; remindHour?: number; remindTg?: boolean }) =>
+  profile: (p: { birthDate?: string; consent?: boolean; lang?: Lang; remindHour?: number; remindTg?: boolean; compat?: boolean }) =>
     req<State>('POST', '/profile', { ...p, tzOffset: -new Date().getTimezoneOffset(), date: localDate() }),
   act: (action: JourneyAction) => req<State>('POST', '/journey', { action, date: localDate() }),
   invoice: (product: Product) => req<{ link: string }>('POST', '/invoice', { product }),
@@ -217,6 +221,7 @@ const realApi = {
   coach: () => req<CoachState>('GET', '/coach'),
   coachSend,
   voiceSend,
+  friends: () => req<{ friends: Friend[] }>('GET', '/friends'),
   /** Сохранить карточку для сторис — в ответ прямая ссылка на картинку. */
   card: async (png: Blob) => { // JPEG карточки
     const res = await fetch(`${BASE}/api/card`, { method: 'POST', headers: { authorization: authHeader(), 'content-type': 'image/jpeg' }, body: png });

@@ -65,6 +65,7 @@ function state(): State {
       remindTg: D().remindTg ?? true, pushDevices: 0,
       invite: { link: 'https://t.me/iki_path_bot?start=ref_demo', days: 7, invited: 0, rewarded: 0 },
       switchBonus: 0,
+      compat: true,
     },
     price: 300,
     priceGoal: 150,
@@ -112,7 +113,7 @@ class DemoError extends Error {
 
 export const demoApi = {
   state: () => wait(state()),
-  profile: async (p: { birthDate?: string; consent?: boolean; lang?: Lang; remindHour?: number; remindTg?: boolean }) => {
+  profile: async (p: { birthDate?: string; consent?: boolean; lang?: Lang; remindHour?: number; remindTg?: boolean; compat?: boolean }) => {
     if (p.lang) D().lang = p.lang;
     if (p.remindHour !== undefined) D().remindHour = p.remindHour;
     if (p.remindTg !== undefined) D().remindTg = p.remindTg;
@@ -166,6 +167,7 @@ export const demoApi = {
   // разбор собирает модель на сервере — в демо его нет
   readingMake: async () => { throw new Error('coach_disabled'); },
   card: async (): Promise<{ url: string }> => { throw new Error('demo'); },
+  friends: async () => ({ friends: [] }),
   voiceSend: async () => null, // в демо голос распознаёт сам Claude (call.ts → DemoCall)
   coachClear: async () => { D().coachLog = []; D().coachMemo = null; save(); return { ok: true }; },
   tts: async () => null,
