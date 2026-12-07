@@ -7,7 +7,7 @@ import { config } from './config.js';
  * По умолчанию — Workers AI: бесплатные 10 000 «нейронов» в день на аккаунт.
  *   Qwen3-30B-A3B — самая экономная из сильных (≈25 нейронов на ответ, это ~400 ответов в день)
  *   и быстрая: активны 3 млрд параметров из 30. Распознавание голоса — Whisper large v3 turbo (≈8 нейронов за 10 секунд речи).
- * Если задан ANTHROPIC_API_KEY и COACH_MODEL начинается с claude — ответы пишет Claude (платно, качество выше).
+ * Если задан ANTHROPIC_API_KEY — ответы пишет Claude Haiku (платно, копейки; качество и скорость выше).
  */
 export interface AiLike {
   run(model: string, input: Record<string, unknown>): Promise<unknown>;
@@ -20,36 +20,28 @@ export function useAi(a: AiLike | null | undefined) {
 
 export type Msg = { role: 'user' | 'assistant'; content: string };
 
-const isClaude = () => config.coachModel.startsWith('claude');
-export const chatReady = () => (isClaude() ? !!config.anthropicKey : !!ai);
+/**
+ * Модель Ики. Есть ключ Anthropic — Claude Haiku: умнее и быстрее бесплатных (≈ 0,03 цента за ответ);
+ * нет ключа — бесплатная Llama 3.3 70B в Workers AI. COACH_MODEL задаёт модель явно.
+ */
+const FREE_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+const primary = () => config.coachModel || (config.anthropicKey ? 'claude-haiku-5-5' : FREE_MODEL);
+const isClaude = (m: string) => m.startsWith('claude');
+export const chatReady = () => (isClaude(primary()) ? !!config.anthropicKey || !!ai : !!ai);
 export const sttReady = () => !!ai;
 
-/** Ответ модели по кусочкам — экран печатает текст и начинает озвучку с первой фразы. */
+/**
+ * Ответ модели по кусочкам — экран печатает текст и начинает озвучку с первой фразы.
+ * Основная модель упала или промолчала — отвечает запасная бесплатная (если текст ещё не пошёл).
+ */
 export async function* chat(system: string, messages: Msg[], maxTokens = 450): AsyncGenerator<string> {
-  if (isClaude()) {
-    if (!config.anthropicKey) throw new Error('model_disabled');
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'x-api-key': config.anthropicKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model: config.coachModel, max_tokens: maxTokens, stream: true,
-        system: [{ type: 'text', text: system }], messages,
-      }),
-    });
-    if (!res.ok || !res.body) throw new Error(`model_error_${res.status}`);
-    for await (const j of sse(res.body)) {
-      const e = j as { type?: string; delta?: { type?: string; text?: string } };
-      if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta' && e.delta.text) yield e.delta.text;
-    }
-    return;
-  }
-  if (!ai) throw new Error('model_disabled');
-  // основная модель; не ответила или ответ пустой — запасная, тоже бесплатная (Workers AI)
+  const chain = [...new Set([primary(), ...(ai ? [FREE_MODEL] : [])])];
   let shown = false;
   let lastErr: unknown = null;
-  for (const model of [config.coachModel, FALLBACK_MODEL]) {
+  for (const model of chain) {
     try {
-      for await (const t of workersChat(model, system, messages, maxTokens)) {
+      const run = isClaude(model) ? claudeChat(model, system, messages, maxTokens) : workersChat(model, system, messages, maxTokens);
+      for await (const t of run) {
         if (t.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim()) shown = true;
         yield t;
       }
@@ -61,11 +53,26 @@ export async function* chat(system: string, messages: Msg[], maxTokens = 450): A
     }
     console.error('coach model failed', model, (lastErr as Error).message);
   }
-  throw lastErr ?? new Error('model_failed');
+  throw lastErr ?? new Error('model_disabled');
 }
 
-/** Запасная модель: без «размышлений», хорошо пишет по-русски. */
-const FALLBACK_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+async function* claudeChat(model: string, system: string, messages: Msg[], maxTokens: number): AsyncGenerator<string> {
+  if (!config.anthropicKey) throw new Error('model_disabled');
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': config.anthropicKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model, max_tokens: maxTokens, stream: true,
+      // правила и досье одинаковы от реплики к реплике — кэш делает их в 10 раз дешевле и быстрее
+      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages,
+    }),
+  });
+  if (!res.ok || !res.body) throw new Error(`model_error_${res.status}`);
+  for await (const j of sse(res.body)) {
+    const e = j as { type?: string; delta?: { type?: string; text?: string } };
+    if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta' && e.delta.text) yield e.delta.text;
+  }
+}
 
 async function* workersChat(model: string, system: string, messages: Msg[], maxTokens: number): AsyncGenerator<string> {
   const msgs = messages.map((m) => ({ ...m }));

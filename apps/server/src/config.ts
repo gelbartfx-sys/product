@@ -23,7 +23,7 @@ function read(e: EnvLike) {
 
     anthropicKey: str(e, 'ANTHROPIC_API_KEY'),
     model: str(e, 'ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
-    coachModel: str(e, 'COACH_MODEL', 'claude-haiku-5-5'), // быстрый ответ важнее для голоса
+    coachModel: str(e, 'COACH_MODEL'), // пусто — Claude Haiku при ключе Anthropic, иначе бесплатная модель (ai.ts)
     coachDailyLimit: num(e, 'COACH_DAILY_LIMIT', 30),       // сообщений Ики в день на человека
 
     // озвучка нейтральным синтезированным голосом (Azure Speech, бесплатный уровень F0)
