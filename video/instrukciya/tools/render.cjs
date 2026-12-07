@@ -4,8 +4,9 @@ const { spawn } = require('child_process');
 const fs = require('fs'), path = require('path');
 const { serve, ROOT } = require('./stills.cjs');
 const LG = process.env.VLANG === 'en' ? 'en' : 'ru';
-const TL = require(LG === 'en' ? '../timeline-en.json' : '../timeline.json');
-const OUT = LG === 'en' ? 'out-en' : 'out';
+const V2 = process.env.VVER === '2';
+const TL = require(`../timeline${V2 ? '2' : ''}${LG === 'en' ? '-en' : ''}.json`);
+const OUT = (V2 ? 'out2' : 'out') + (LG === 'en' ? '-en' : '');
 const FPS = 30;
 (async () => {
   const ids = process.argv[2].split(',').map(Number);
@@ -13,7 +14,7 @@ const FPS = 30;
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
   p.on('pageerror', (e) => console.error('pageerror', e.message));
-  await p.goto(`http://localhost:${port}/web/index.html?lang=${LG}`); await p.evaluate(() => window.ready);
+  await p.goto(`http://localhost:${port}/web/${process.env.VVER === '2' ? 'index2.html' : 'index.html'}?lang=${LG}`); await p.evaluate(() => window.ready);
   fs.mkdirSync(path.join(ROOT, OUT + '/scenes'), { recursive: true });
   for (const id of ids) {
     const s = TL.scenes[id - 1];
@@ -33,5 +34,7 @@ const FPS = 30;
   }
   const sfx = await p.evaluate(() => window.SFX);
   fs.writeFileSync(path.join(ROOT, OUT + '/sfx.json'), JSON.stringify(sfx));
+  const marks = await p.evaluate(() => window.MARKS || null);
+  fs.writeFileSync(path.join(ROOT, OUT + '/events.json'), JSON.stringify({ sfx, marks }));
   await b.close(); srv.close();
 })();

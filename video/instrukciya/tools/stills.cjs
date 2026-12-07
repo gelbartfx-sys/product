@@ -11,7 +11,7 @@ if (require.main === module) (async () => {
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  await p.goto(`http://localhost:${port}/web/index.html${process.env.VLANG === 'en' ? '?lang=en' : ''}`); await p.evaluate(() => window.ready);
+  await p.goto(`http://localhost:${port}/web/${process.env.VVER === '2' ? 'index2.html' : 'index.html'}${process.env.VLANG === 'en' ? '?lang=en' : ''}`); await p.evaluate(() => window.ready);
   for (const t of ts) { await p.evaluate((t) => window.seek(t), +t); await p.screenshot({ path: `${out}/t${(+t).toFixed(2).padStart(6, '0')}.jpg`, type: 'jpeg', quality: 85 }); }
   console.log('errors', JSON.stringify(errs));
   await b.close(); srv.close();
