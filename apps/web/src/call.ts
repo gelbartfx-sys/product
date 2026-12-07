@@ -60,7 +60,8 @@ abstract class Base {
   }
   protected fail(e: unknown) {
     const st = e instanceof ApiError ? e.status : 0;
-    this.emit('error', st === 429 ? 'limit' : st === 503 ? 'disabled' : 'failed');
+    const quota = e instanceof ApiError && e.body.error === 'quota';
+    this.emit('error', st === 429 || quota ? 'limit' : st === 503 ? 'disabled' : 'failed');
   }
 }
 

@@ -345,6 +345,9 @@ api.post('/voice', async (c) => {
   return coachReply(c, text, c.req.query('date'), true, text);
 });
 
+/** Закончился бесплатный дневной лимит Workers AI (10 000 нейронов) — до полуночи по UTC. */
+const quotaOver = (detail: string) => /4006|neuron|daily free allocation/i.test(detail);
+
 async function coachReply(c: Context<Env>, raw: string, date: string | undefined, voice: boolean, you?: string) {
   const u = c.get('user');
   if (!access(u).coach) return c.json({ error: 'locked' }, 402);
@@ -384,7 +387,7 @@ async function coachReply(c: Context<Env>, raw: string, date: string | undefined
       const detail = String((e as Error)?.message ?? e).slice(0, 160);
       console.error('coach failed', detail);
       // detail — короткая причина для экрана: по ней видно, что сломалось, без доступа к логам
-      await s.write(JSON.stringify({ error: 'coach_failed', detail }) + '\n');
+      await s.write(JSON.stringify({ error: quotaOver(detail) ? 'quota' : 'coach_failed', detail }) + '\n');
     }
   });
 }
@@ -437,7 +440,7 @@ api.post('/reading', async (c) => {
     } catch (e) {
       const detail = String((e as Error)?.message ?? e).slice(0, 160);
       console.error('reading failed', detail);
-      await s.write(JSON.stringify({ error: 'reading_failed', detail }) + '\n');
+      await s.write(JSON.stringify({ error: quotaOver(detail) ? 'quota' : 'reading_failed', detail }) + '\n');
     }
   });
 });

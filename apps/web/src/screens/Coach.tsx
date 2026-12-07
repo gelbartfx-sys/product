@@ -146,7 +146,8 @@ function Chat({ prefill }: { prefill?: string }) {
       const status = (e as { status?: number }).status;
       // причина мелким шрифтом — чтобы по снимку экрана было видно, что сломалось
       const why = e instanceof ApiError && e.body.message ? ` (${e.body.message})` : '';
-      setError(status === 429 ? c.limit : status === 503 ? c.disabled : c.failed + why);
+      const quota = e instanceof ApiError && e.body.error === 'quota';
+      setError(quota ? c.tired : status === 429 ? c.limit : status === 503 ? c.disabled : c.failed + why);
       setMsgs((m) => (m[m.length - 1]?.role === 'assistant' && !m[m.length - 1].text ? m.slice(0, -1) : m));
     } finally {
       setBusy(false);
@@ -241,6 +242,8 @@ function Chat({ prefill }: { prefill?: string }) {
         <div className="composer-row">
           <textarea value={text} rows={1} maxLength={1000} placeholder={listening ? c.listen : c.placeholder}
             onChange={(e) => setText(e.target.value)}
+            // клавиатура телефона поднимается не сразу — после неё возвращаем в кадр последние сообщения
+            onFocus={() => setTimeout(() => end.current?.scrollIntoView({ block: 'end' }), 350)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
           {/* как в Claude: пусто — диктовка в поле и голосовой режим; есть текст — отправить */}
           {listening ? (

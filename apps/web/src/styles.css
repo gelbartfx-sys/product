@@ -672,6 +672,8 @@ button.todo-body { flex: 1; text-align: left; padding: 0; align-items: flex-star
 .composer textarea { flex: 1; resize: none; min-height: 46px; max-height: 140px; padding: 12px 14px; border-radius: 22px; font: inherit; font-size: 16px; color: #fff;
   background: rgba(0, 0, 0, .3); border: 1px solid var(--stroke); outline: none; field-sizing: content; }
 .composer textarea:focus { border-color: var(--accent-hi); }
+.composer textarea { min-width: 0; }
+.composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .round-btn { position: relative; flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; color: #03251a;
   background: linear-gradient(180deg, #3ae6a4, #10b77f); box-shadow: 0 8px 22px rgba(16, 183, 127, .38); }
 .round-btn:disabled { background: #1c3a2e; color: rgba(255, 255, 255, .4); box-shadow: none; }
