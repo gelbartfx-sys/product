@@ -30,6 +30,7 @@
 - Разбор критика и план до запуска (07.12.2026) — документ Claude «iki — разбор критика и план до запуска»: https://claude.ai/artifact/JHE2TbdbWS5cpx6yjcJwZU
 - iki как приложение со значка (PWA): `apps/web/public/manifest.webmanifest`, `public/sw.js` (пуш, касание → задача, запуск без сети), значки — `apps/web/public/icons` (рисует `node scripts/icons/build.cjs`, рисунок — `scripts/icons/design.cjs`, вариант c — монограмма ıkı); установка и пуш в браузере — `apps/web/src/pwa.ts`, экраны «Значок на экран» и «Уведомления» — `screens/Device.tsx`.
 - Пуш-уведомления: `apps/server/src/webpush.ts` (VAPID + aes128gcm на WebCrypto, без библиотек), подписки — таблица `push_subs`, напоминания идут ботом и/или пушем (`reminders.ts`). Ключ `VAPID_KEY` создаёт `deploy.sh` один раз — не менять, иначе все устройства отпишутся.
+- Обучающий ролик (RU/EN, 9:16): `video/instrukciya/` — сцены кодом (`web/engine.js`, кадр = `seek(t)`), рендер Playwright + ffmpeg, ТЗ — `TZ.md`, сборка — `README.md`. MP4 в git не кладутся.
 - Вход вне Telegram: виджет на сайте, в приложении со значка — через бота (`/start login_<код>` → «Да, войти» → `/api/login/poll`), после входа — токен на год `tgs` (`auth.ts`, ключ выводится из токена бота).
 
 ## Жёсткие правила

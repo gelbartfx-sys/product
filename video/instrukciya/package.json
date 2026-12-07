@@ -1,0 +1,10 @@
+{
+  "name": "iki-video-instrukciya",
+  "private": true,
+  "description": "Обучающий ролик iki: сцены кодом (seek(t)), рендер Playwright + ffmpeg",
+  "dependencies": {
+    "three": "0.170.0",
+    "@fontsource/manrope": "5.1.0",
+    "@fontsource/jetbrains-mono": "5.1.1"
+  }
+}
