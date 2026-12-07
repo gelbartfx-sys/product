@@ -4,7 +4,7 @@ import { apply, parseBirthDate, normalizeLang, sanitizeJourney, view, LANGS, typ
 import { authFromHeader, LOGIN_CODE_RE, signSession } from './auth.js';
 import { config } from './config.js';
 import {
-  access, addCoachMessage, addPushSub, clearCoach, coachCountToday, coachHistory, deletePushSub, deleteUser, ensureUser, getJourney, getUser,
+  access, addCoachMessage, addPushSub, getReading, saveReading, clearCoach, coachCountToday, coachHistory, deletePushSub, deleteUser, ensureUser, getJourney, getUser,
   pushCount, pushSubs, saveJourney, takeLoginCode, track, updateUser, type UserRow,
 } from './db.js';
 import { createInvoice, notifyRefReward, PRODUCTS, type Product } from './bot.js';
@@ -12,6 +12,7 @@ import { inviteInfo, rewardInvite } from './referral.js';
 import { chat, chatReady, sttReady, transcribe } from './ai.js';
 import { addMemo, memoOf, systemPrompt, toMessages, visible } from './coach.js';
 import { knowledgeFor } from './kb.js';
+import { readingKey, readingPrompt } from './reading.js';
 import { speak, ttsReady } from './tts.js';
 import { sendPush, validSubscription, vapidPublicKey } from './webpush.js';
 
@@ -387,6 +388,59 @@ async function coachReply(c: Context<Env>, raw: string, date: string | undefined
     }
   });
 }
+
+/* ---------- личный разбор ---------- */
+
+/** Готовый разбор под текущие ответы или null. */
+api.get('/reading', async (c) => {
+  const u = c.get('user');
+  const d = getJourney(u);
+  return c.json({ text: (await getReading(u.id, readingKey(d), u.lang)) ?? null });
+});
+
+/** Собрать разбор: поток текста, как у Ики; готовый текст сохраняется. Бесплатно — это часть «узнать, кто ты». */
+api.post('/reading', async (c) => {
+  const u = c.get('user');
+  if (!chatReady()) return c.json({ error: 'coach_disabled' }, 503);
+  const d = getJourney(u);
+  if (Object.keys(d.answers).length < 9) return c.json({ error: 'tests_first' }, 400);
+  const ctx = ctxOf(u, c.req.query('date'));
+  const key = readingKey(d);
+  const ready = await getReading(u.id, key, u.lang);
+  c.header('Content-Type', 'application/x-ndjson; charset=utf-8');
+  c.header('Cache-Control', 'no-cache, no-transform');
+  const v = view(d, ctx);
+  const knowledge = 'result' in v && v.result ? await knowledgeFor(v.result.strengths.map((s) => s.title).join(' '), ctx.lang) : '';
+  return stream(c, async (s) => {
+    if (ready) {
+      await s.write(JSON.stringify({ t: ready }) + '\n');
+      await s.write(JSON.stringify({ done: true }) + '\n');
+      return;
+    }
+    let all = '';
+    let sent = 0;
+    try {
+      const ask = ctx.lang === 'ru' ? 'Напиши мой личный разбор.' : 'Write my personal reading.';
+      for await (const piece of chat(readingPrompt(u, d, ctx), [{ role: 'user', content: ask }], 2000, knowledge)) {
+        all += piece;
+        const vis = visible(all);
+        if (vis.length > sent) {
+          await s.write(JSON.stringify({ t: vis.slice(sent) }) + '\n');
+          sent = vis.length;
+        }
+      }
+      const text = visible(all).trim();
+      if (text.length < 200) throw new Error('short_reading');
+      await saveReading(u.id, key, u.lang, text);
+      await track(u.id, 'reading_ready');
+      await s.write(JSON.stringify({ done: true }) + '\n');
+    } catch (e) {
+      const detail = String((e as Error)?.message ?? e).slice(0, 160);
+      console.error('reading failed', detail);
+      await s.write(JSON.stringify({ error: 'reading_failed', detail }) + '\n');
+    }
+  });
+});
 
 /** Забыть переписку и память Ики. */
 api.delete('/coach', async (c) => {

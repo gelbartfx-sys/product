@@ -765,3 +765,10 @@ img.avatar { display: block; object-fit: cover; background: var(--tile); }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .stats .stat { display: flex; flex-direction: column; gap: 4px; padding: 14px; }
 .stats .stat b { font-size: 26px; font-weight: 700; }
+
+/* подробный разбор */
+.reading-card { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.reading-card p { margin: 0; color: var(--soft); font-size: 14.5px; line-height: 1.5; }
+.reading h3 { margin: 18px 0 6px; font-size: 17px; }
+.reading p, .reading li { font-size: 15px; line-height: 1.6; color: var(--text); }
+.reading ul { padding-left: 20px; margin: 6px 0; }

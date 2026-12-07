@@ -405,6 +405,15 @@ const ru = {
     toInstall: 'Как поставить значок',
     system: 'Звук, баннеры и метку на значке iki можно настроить в настройках телефона или компьютера — как у любого приложения.',
   },
+  reading: {
+    title: 'Подробный разбор',
+    lead: 'Живой текст о тебе: как проявляются твои сильные стороны, где зона роста и что сделать на этой неделе.',
+    make: 'Собрать мой разбор',
+    open: 'Читать разбор',
+    writing: 'Пишу разбор — около минуты…',
+    failed: 'Не получилось собрать разбор. Попробуй ещё раз.',
+    demo: 'Подробный разбор собирается в приложении iki в Telegram.',
+  },
   invite: {
     title: 'Пригласи друга',
     lead: (days: number) => `Отправь другу свою ссылку. Когда он ответит на 9 вопросов, вы оба получите ${days} дней с Ики — проводником, который ведёт по пути и отвечает голосом.`,
@@ -860,6 +869,15 @@ const en: Dict = {
     noServer: 'Device notifications are coming soon.',
     toInstall: 'How to add the icon',
     system: 'Sound, banners and the badge on the iki icon can be set in your phone or computer settings — like any app.',
+  },
+  reading: {
+    title: 'Detailed reading',
+    lead: 'A living text about you: how your strengths show, where your growth zone is and what to do this week.',
+    make: 'Build my reading',
+    open: 'Read it',
+    writing: 'Writing your reading — about a minute…',
+    failed: 'Could not build the reading. Try again.',
+    demo: 'The detailed reading is built in the iki app in Telegram.',
   },
   invite: {
     title: 'Invite a friend',

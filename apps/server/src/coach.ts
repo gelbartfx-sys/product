@@ -5,7 +5,7 @@ import type { UserRow } from './db.js';
  * Инструкция Ики на сервере: общие правила и досье из ядра плюс точный список слов,
  * которые нельзя произносить (правило 2 CLAUDE.md). Этот список живёт только здесь, в браузер не уходит.
  */
-const BANNED = {
+export const BANNED = {
   ru: 'Запрещённые слова — никогда их не произноси, даже если человек спросит прямо: «матрица», «энергия», «аркан», «карма», «нумерология», «дата рождения», названия арканов и любые числа расчёта.',
   en: 'Banned words — never say them, even if asked directly: "matrix", "energy", "arcana", "karma", "numerology", "date of birth", arcana names and any calculation numbers.',
 };

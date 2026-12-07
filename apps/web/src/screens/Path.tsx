@@ -435,8 +435,66 @@ export function MapView({ v, i0 = 2 }: { v: WithResult; i0?: number }) {
         <h3>{v.result.growth.title}</h3>
         {v.result.growth.text ? <p className="clamp">{v.result.growth.text}</p> : <p className="locked-line"><Icon name="lock" size={14} />{t.result.growthLocked}</p>}
       </button>
+      {answered === 9 && <Reading i0={i0 + 8} />}
     </>
   );
+}
+
+/** Подробный разбор: модель пишет его один раз под текущие ответы, дальше он открывается сразу. */
+function Reading({ i0 }: { i0: number }) {
+  const { t, state } = useApp();
+  const k = t.reading;
+  const [text, setText] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => { api.readingGet().then((r) => setText(r.text)).catch(() => undefined); }, []);
+  if (!state.caps.chat) return null;
+  const make = async () => {
+    haptic();
+    setErr('');
+    setBusy(true);
+    setOpen(true);
+    let all = '';
+    try {
+      await api.readingMake((d) => { all += d; setText(all); });
+      haptic('success');
+    } catch {
+      setErr(DEMO ? k.demo : k.failed);
+      if (!all) { setText(null); setOpen(false); }
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (open && text) {
+    return (
+      <Sheet title={k.title} onClose={() => setOpen(false)}>
+        <div className="reading">{renderReading(text)}</div>
+        {busy && <p className="note center">{k.writing}</p>}
+      </Sheet>
+    );
+  }
+  return (
+    <section className="card reading-card tile-in" style={st(i0)}>
+      <span className="kicker"><Icon name="book" size={14} />{k.title}</span>
+      <p>{text ? text.replace(/^##.*$/gm, '').trim().split(/\n\s*\n/)[0] : k.lead}</p>
+      {busy ? <Spinner label={k.writing} /> : <button className="btn primary wide" onClick={() => (text ? (haptic(), setOpen(true)) : void make())}>{text ? k.open : k.make}</button>}
+      {err && <p className="note err">{err}</p>}
+    </section>
+  );
+}
+
+/** Текст разбора: строки «## » — заголовки, пустая строка — новый абзац, «- » — пункты. */
+function renderReading(text: string) {
+  return text.split(/\n\s*\n/).map((block, i) => {
+    const b = block.trim();
+    if (b.startsWith('## ')) {
+      const [h, ...rest] = b.split('\n');
+      return <div key={i}><h3>{h.slice(3)}</h3>{rest.length ? <p>{rest.join(' ')}</p> : null}</div>;
+    }
+    if (/^[-•] /m.test(b)) return <ul key={i}>{b.split('\n').map((l) => l.replace(/^[-•]\s*/, '')).filter(Boolean).map((l) => <li key={l}>{l}</li>)}</ul>;
+    return <p key={i}>{b}</p>;
+  });
 }
 
 function Building() {

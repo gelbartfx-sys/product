@@ -161,6 +161,12 @@ async function readReply(res: Response, onText: (delta: string) => void, onYou?:
   return result;
 }
 
+/** Личный разбор потоком; готовый — приходит сразу целиком. */
+async function readingMake(onText: (delta: string) => void) {
+  const res = await fetch(`${BASE}/api/reading?date=${localDate()}`, { method: 'POST', headers: { authorization: authHeader() } });
+  await readReply(res, onText);
+}
+
 /** Озвучка фразы голосом сервера. null — нет голоса на сервере или кончился бесплатный лимит. */
 async function tts(text: string): Promise<ArrayBuffer | null> {
   const res = await fetch(`${BASE}/api/tts`, {
@@ -207,6 +213,8 @@ const realApi = {
   coach: () => req<CoachState>('GET', '/coach'),
   coachSend,
   voiceSend,
+  readingGet: () => req<{ text: string | null }>('GET', '/reading'),
+  readingMake,
   coachClear: () => req<{ ok: boolean }>('DELETE', '/coach'),
   tts,
   stt,

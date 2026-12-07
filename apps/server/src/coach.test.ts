@@ -107,3 +107,30 @@ test('голос одним запросом: сначала что услыша
   assert.equal(lines.filter((l) => l.t).map((l) => l.t).join(''), 'С малого шага.');
   assert.ok(lines.at(-1).done);
 });
+
+test('личный разбор: пишется один раз под ответы, без запретных слов в инструкции нет', async () => {
+  applyEnv({ DEV_AUTH: '1', WEBAPP_URL: 'https://iki.test/' });
+  let calls = 0;
+  let system = '';
+  const long = '## Что в тебе сильнее всего\n\n' + 'Ты умеешь доводить дело до конца. '.repeat(20);
+  useAi({
+    async run(_model, input) {
+      calls++;
+      system = String((input as { messages: { content: string }[] }).messages[0].content);
+      const enc = new TextEncoder();
+      return new ReadableStream({ start(ctl) { ctl.enqueue(enc.encode(`data: ${JSON.stringify({ response: long })}\n\ndata: [DONE]\n\n`)); ctl.close(); } });
+    },
+  });
+  const ask = async () => (await (await api.request('/reading', { method: 'POST', headers: { authorization: 'tma dev:5' } })).text())
+    .trim().split('\n').map((l) => JSON.parse(l));
+  const first = await ask();
+  assert.equal(first.filter((l) => l.t).map((l) => l.t).join('').trim(), long.trim());
+  assert.ok(first.at(-1).done);
+  assert.match(system, /Запрещённые слова/);
+  assert.doesNotMatch(system, /1990/);
+  const second = await ask();
+  assert.equal(second[0].t, long.trim());
+  assert.equal(calls, 1); // второй раз — из сохранённого
+  const got = await (await api.request('/reading', { headers: { authorization: 'tma dev:5' } })).json();
+  assert.equal(got.text, long.trim());
+});

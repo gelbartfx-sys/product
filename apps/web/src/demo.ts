@@ -161,6 +161,9 @@ export const demoApi = {
   event: () => Promise.resolve(undefined),
   coach: () => wait({ messages: D().coachLog, memo: D().coachMemo, used: 0, limit: 30 }),
   coachSend,
+  readingGet: async () => ({ text: null }),
+  // разбор собирает модель на сервере — в демо его нет
+  readingMake: async () => { throw new Error('coach_disabled'); },
   voiceSend: async () => null, // в демо голос распознаёт сам Claude (call.ts → DemoCall)
   coachClear: async () => { D().coachLog = []; D().coachMemo = null; save(); return { ok: true }; },
   tts: async () => null,
