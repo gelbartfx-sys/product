@@ -31,7 +31,7 @@ const S: Pair[] = [
     en: ['Expert', 'You go deep and become the one who knows more than others.', 'Pick one topic and dig deep. Share your conclusions: expertise is valued when it is visible.'] },
   { ru: ['Адаптер', 'Ты легко встраиваешься в перемены и ловишь возможности, когда они появляются.', 'Пробуй разные форматы короткими циклами. Тебе подходят сферы, где всё быстро меняется.'],
     en: ['Adapter', 'You fit into change easily and catch opportunities as they appear.', 'Test formats in short cycles. Fast-changing fields suit you.'] },
-  { ru: ['Энергия и смелость', 'В тебе много внутренней силы: ты берёшься за сложное и доводишь до результата.', 'Бери задачи, от которых другие отказываются. Движение и спорт для тебя — источник сил для всего остального.'],
+  { ru: ['Сила и смелость', 'В тебе много внутренней силы: ты берёшься за сложное и доводишь до результата.', 'Бери задачи, от которых другие отказываются. Движение и спорт для тебя — источник сил для всего остального.'],
     en: ['Strength and courage', 'You have a lot of inner strength: you take on hard things and see them through.', 'Take the tasks others turn down. Movement and sport are your fuel for everything else.'] },
   { ru: ['Нестандартный взгляд', 'Ты смотришь на вещи под другим углом и находишь решения, которые не видят другие.', 'Твоя сила в творчестве и нестандартных решениях. Ищи задачи, где нужен свежий взгляд.'],
     en: ['Fresh perspective', 'You look at things from another angle and find solutions others miss.', 'Your strength is creativity and unusual solutions. Look for tasks that need a fresh view.'] },
@@ -59,7 +59,7 @@ const S: Pair[] = [
 
 /** Зона роста: [название (бесплатно), разбор (платно), совет (платно)]. */
 const G: Pair[] = [
-  { ru: ['Доводить начатое до конца', 'Энергии старта много, а на финише её не хватает: дела остаются сделанными на 70%.', 'Перед новым делом закрой одно старое. Отмечай в трекере не начатое, а законченное.'],
+  { ru: ['Доводить начатое до конца', 'Запала на старте много, а на финише его не хватает: дела остаются сделанными на 70%.', 'Перед новым делом закрой одно старое. Отмечай в трекере не начатое, а законченное.'],
     en: ['Finishing what you start', 'You have plenty of drive to start but not to finish: things stay 70% done.', 'Close one old thing before starting a new one. Track what you finish, not what you start.'] },
   { ru: ['Говорить о том, что видишь', 'Ты многое замечаешь, но держишь при себе, и тебя недооценивают.', 'Раз в неделю делись одним наблюдением с тем, кому оно поможет.'],
     en: ['Saying what you see', 'You notice a lot but keep it to yourself, so you get underestimated.', 'Once a week, share one observation with someone it will help.'] },

@@ -192,3 +192,19 @@ test('перенос из демо: ответы и путь проверяют�
   assert.ok(!('hack' in s));
   assert.deepEqual(sanitizeJourney('мусор', 'ru'), sanitizeJourney(null, 'ru'));
 });
+
+test('в текстах, которые видит человек, нет слов системы (правило 2)', async () => {
+  const fs = await import('node:fs');
+  const files = ['journeyText.ts', 'i18n/questions.ru.json', 'i18n/questions.en.json', '../../../apps/web/src/i18n.ts', '../../../apps/server/src/bot.ts', '../../../apps/server/src/reminders.ts']
+    .map((f) => new URL(f, import.meta.url));
+  const banned = /(энерги|аркан|карм|матриц|нумеролог|\benergy\b|\barcan|\bkarma\b|\bmatrix\b|numerolog)/i;
+  for (const f of files) {
+    const src = fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\/\/ [^\n'"`]*$/gm, '');
+    // только строки в кавычках; служебные ключи вида 'energy' (id блока) не считаются
+    for (const m of src.matchAll(/(['"`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)) {
+      const str = m[2];
+      if (/^[a-z_]+$/.test(str)) continue;
+      assert.doesNotMatch(str, banned, `${f.pathname.split('/').slice(-2).join('/')}: «${str.slice(0, 80)}»`);
+    }
+  }
+});
