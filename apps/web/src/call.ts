@@ -67,7 +67,7 @@ abstract class Base {
 /* ---------- приложение: свой микрофон, Whisper на сервере, голос Azure / телефона ---------- */
 
 const MIN_SPEECH_MS = 350;   // короче — кашель или стук, не реплика
-const END_SILENCE_MS = 850;  // такая пауза — человек договорил
+const END_SILENCE_MS = 650;  // такая пауза — человек договорил
 const MAX_UTTER_MS = 25000;
 const PRE_ROLL_MS = 400;     // начало фразы, сказанное до срабатывания
 
@@ -87,7 +87,6 @@ class VoiceCall extends Base implements Call {
   private muted = false;
   private turn = 0;            // номер реплики: устаревшие ответы отбрасываются
   private abort: AbortController | null = null;
-  private pending: Promise<string>[] = [];  // распознавания, ещё не отданные Ики
   private carry = '';          // уже отправленный текст, если человек продолжил фразу
   private asked = '';
   private streamDone = true;
@@ -185,41 +184,47 @@ class VoiceCall extends Base implements Call {
     this.set('hearing');
   }
 
-  /** Человек договорил: распознать и отдать Ики. */
+  /** Человек договорил: запись уходит на сервер одним запросом — распознать и сразу ответить. */
   private async finish() {
     const frames = this.utter;
     this.utter = [];
-    const enough = this.voiced * this.frameMs >= MIN_SPEECH_MS;
-    if (enough && this.ctx) this.pending.push(api.stt(wav16k(frames, this.ctx.sampleRate)).catch(() => ''));
-    if (!this.pending.length && !this.carry) { this.set('listening'); return; }
+    const enough = this.voiced * this.frameMs >= MIN_SPEECH_MS && !!this.ctx;
+    const before = this.carry;
+    if (!enough && !before) { this.set('listening'); return; }
+    this.carry = '';
     const my = ++this.turn;
     this.set('thinking');
-    const heard = (await Promise.all(this.pending)).join(' ').trim();
-    if (my !== this.turn) return;
-    this.pending = [];
-    const text = [this.carry, heard].filter(Boolean).join(' ').trim();
-    this.carry = '';
-    if (!text) { this.set('listening'); return; }
-    this.emit('user', text);
-    void this.ask(text, my);
+    if (!enough) { this.emit('user', before); void this.ask(before, my); return; }
+    void this.ask(before, my, wav16k(frames, this.ctx!.sampleRate));
   }
 
-  private async ask(text: string, my: number) {
-    this.asked = text;
+  /** wav — реплика голосом (распознаёт сервер), без него — текст. */
+  private async ask(text: string, my: number, wav?: Blob) {
+    this.asked = wav ? '' : text;
     this.abort = new AbortController();
     this.streamDone = false;
     let reply = '';
+    let heard = !wav;
     const ph = new Phrases((s) => { if (my === this.turn && !this.silent) this.speaker!.say(s); });
-    try {
-      const r = await api.coachSend(text, (d) => {
-        if (my !== this.turn) return;
-        reply += d;
-        ph.push(d);
-        this.emit('reply', reply);
-      }, { voice: true, signal: this.abort.signal });
+    const onText = (d: string) => {
       if (my !== this.turn) return;
+      reply += d;
+      ph.push(d);
+      this.emit('reply', reply);
+    };
+    try {
+      const r = wav
+        ? await api.voiceSend(wav, text, (you) => {
+          if (my !== this.turn || !you) return;
+          heard = true;
+          this.asked = you;
+          this.emit('user', you);
+        }, onText, this.abort.signal)
+        : await api.coachSend(text, onText, { voice: true, signal: this.abort.signal });
+      if (my !== this.turn) return;
+      if (!heard) { this.streamDone = true; this.set('listening'); return; } // ничего не разобрали — слушаем дальше
       ph.end();
-      if (r.memo) this.emit('memo');
+      if (r?.memo) this.emit('memo');
     } catch (e) {
       if (my !== this.turn) return;
       this.fail(e);
@@ -246,7 +251,7 @@ class VoiceCall extends Base implements Call {
     this.speaking = false;
     this.streamDone = true;
     if (continued) this.carry = [this.carry, this.asked].filter(Boolean).join(' ');
-    else { this.pending = []; this.carry = ''; }
+    else this.carry = '';
     this.asked = '';
   }
 

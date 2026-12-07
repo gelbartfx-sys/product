@@ -108,7 +108,33 @@ async function coachSend(text: string, onText: (delta: string) => void, opts: Co
     body: JSON.stringify({ text, date: localDate(), voice: !!opts.voice }),
     signal: opts.signal,
   });
+  const r = await readReply(res, onText);
+  if (!r) throw new ApiError(502, { error: 'coach_failed' });
+  return r;
+}
+
+/**
+ * Голосовая реплика одним запросом: запись → распознавание → ответ Ики потоком.
+ * onYou — что услышал сервер (пусто — ничего не разобрал, ответа не будет).
+ */
+async function voiceSend(wav: Blob, before: string, onYou: (text: string) => void, onText: (delta: string) => void, signal?: AbortSignal) {
+  const res = await fetch(`${BASE}/api/voice?date=${localDate()}`, {
+    method: 'POST',
+    headers: { authorization: authHeader(), 'content-type': 'audio/wav', ...(before ? { 'x-before': encodeURIComponent(before) } : {}) },
+    body: wav,
+    signal,
+  });
+  return readReply(res, onText, onYou);
+}
+
+/** Поток ответа Ики (NDJSON): { you }, { t }, { done, memo } или { error }. null — поток кончился без ответа (ничего не услышали). */
+async function readReply(res: Response, onText: (delta: string) => void, onYou?: (text: string) => void): Promise<{ memo: boolean } | null> {
   if (!res.ok || !res.body) await parse(res);
+  if (!(res.headers.get('content-type') ?? '').includes('ndjson')) {
+    const j = (await res.json()) as { you?: string };
+    onYou?.(j.you ?? '');
+    return null;
+  }
   const reader = res.body!.getReader();
   const dec = new TextDecoder();
   let buf = '';
@@ -121,7 +147,8 @@ async function coachSend(text: string, onText: (delta: string) => void, opts: Co
       const line = buf.slice(0, i).trim();
       buf = buf.slice(i + 1);
       if (!line) continue;
-      const m = JSON.parse(line) as { t?: string; done?: boolean; memo?: boolean; error?: string; detail?: string };
+      const m = JSON.parse(line) as { you?: string; t?: string; done?: boolean; memo?: boolean; error?: string; detail?: string };
+      if (m.you !== undefined) onYou?.(m.you);
       if (m.t) onText(m.t);
       if (m.error) throw new ApiError(502, { error: m.error, message: m.detail });
       if (m.done) result = { memo: !!m.memo };
@@ -177,6 +204,7 @@ const realApi = {
   importDemo: (data: unknown) => req<State>('POST', '/import', data),
   coach: () => req<CoachState>('GET', '/coach'),
   coachSend,
+  voiceSend,
   coachClear: () => req<{ ok: boolean }>('DELETE', '/coach'),
   tts,
   stt,

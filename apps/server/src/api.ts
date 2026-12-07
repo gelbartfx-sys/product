@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { stream } from 'hono/streaming';
 import { apply, parseBirthDate, normalizeLang, sanitizeJourney, view, LANGS, type Ctx, type JourneyAction, type Lang } from '@karta/core';
 import { authFromHeader, LOGIN_CODE_RE, signSession } from './auth.js';
@@ -308,12 +308,40 @@ api.get('/coach', async (c) => {
  * Экран печатает текст сразу и начинает озвучку с первой готовой фразы.
  */
 api.post('/coach', async (c) => {
+  // voice — голосовой разговор: ответ короче и разговорнее
+  const { text, date, voice } = await c.req.json<{ text?: string; date?: string; voice?: boolean }>().catch(() => ({ text: undefined, date: undefined, voice: false }));
+  return coachReply(c, typeof text === 'string' ? text : '', date, !!voice);
+});
+
+/**
+ * Реплика голосом одним запросом: запись (WAV) → распознавание → ответ Ики потоком.
+ * Первой строкой — { you: «что услышали» }; на один круг к серверу меньше, чем /stt + /coach.
+ */
+api.post('/voice', async (c) => {
+  const u = c.get('user');
+  if (!access(u).coach) return c.json({ error: 'locked' }, 402);
+  if (!sttReady()) return c.json({ error: 'stt_disabled' }, 503);
+  const buf = await c.req.arrayBuffer();
+  if (!buf.byteLength || buf.byteLength > 2 * 1024 * 1024) return c.json({ error: 'bad_audio' }, 400);
+  let heard = '';
+  try {
+    heard = (await transcribe(buf, u.lang)).trim();
+  } catch (e) {
+    console.error('stt failed', (e as Error).message);
+    return c.json({ error: 'stt_failed' }, 503);
+  }
+  // продолжение фразы, сказанное до этой записи (человек перебил сам себя)
+  const before = (c.req.header('x-before') ? decodeURIComponent(c.req.header('x-before')!) : '').slice(0, 600);
+  const text = [before, heard].filter(Boolean).join(' ').trim();
+  if (!text) return c.json({ you: '' });
+  return coachReply(c, text, c.req.query('date'), true, text);
+});
+
+async function coachReply(c: Context<Env>, raw: string, date: string | undefined, voice: boolean, you?: string) {
   const u = c.get('user');
   if (!access(u).coach) return c.json({ error: 'locked' }, 402);
   if (!chatReady()) return c.json({ error: 'coach_disabled' }, 503);
-  // voice — голосовой разговор: ответ короче и разговорнее
-  const { text, date, voice } = await c.req.json<{ text?: string; date?: string; voice?: boolean }>().catch(() => ({ text: undefined, date: undefined, voice: false }));
-  const msg = typeof text === 'string' ? text.trim().slice(0, 1000) : '';
+  const msg = raw.trim().slice(0, 1000);
   if (!msg) return c.json({ error: 'empty' }, 400);
   if ((await coachCountToday(u.id)) >= config.coachDailyLimit) return c.json({ error: 'limit' }, 429);
 
@@ -326,10 +354,11 @@ api.post('/coach', async (c) => {
   c.header('Content-Type', 'application/x-ndjson; charset=utf-8');
   c.header('Cache-Control', 'no-cache, no-transform');
   return stream(c, async (s) => {
+    if (you !== undefined) await s.write(JSON.stringify({ you }) + '\n');
     let all = '';
     let sent = 0;
     try {
-      for await (const piece of chat(systemPrompt(u, d, ctx, !!voice), toMessages(history, msg), voice ? 260 : 450, knowledge)) {
+      for await (const piece of chat(systemPrompt(u, d, ctx, voice), toMessages(history, msg), voice ? 260 : 450, knowledge)) {
         all += piece;
         const vis = visible(all);
         if (vis.length > sent) {
@@ -350,7 +379,7 @@ api.post('/coach', async (c) => {
       await s.write(JSON.stringify({ error: 'coach_failed', detail }) + '\n');
     }
   });
-});
+}
 
 /** Забыть переписку и память Ики. */
 api.delete('/coach', async (c) => {

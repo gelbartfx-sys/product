@@ -160,6 +160,7 @@ export const demoApi = {
   event: () => Promise.resolve(undefined),
   coach: () => wait({ messages: D().coachLog, memo: D().coachMemo, used: 0, limit: 30 }),
   coachSend,
+  voiceSend: async () => null, // в демо голос распознаёт сам Claude (call.ts → DemoCall)
   coachClear: async () => { D().coachLog = []; D().coachMemo = null; save(); return { ok: true }; },
   tts: async () => null,
   stt: async () => '',

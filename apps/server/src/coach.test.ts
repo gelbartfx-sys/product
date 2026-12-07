@@ -91,3 +91,19 @@ test('основная модель молчит (только размышле�
   assert.equal(lines.filter((l) => l.t).map((l) => l.t).join(''), 'Сделай первый шаг сегодня.');
   assert.deepEqual(calls, ['@cf/qwen/qwen3-30b-a3b-fp8', '@cf/meta/llama-3.3-70b-instruct-fp8-fast']);
 });
+
+test('голос одним запросом: сначала что услышали, потом ответ', async () => {
+  applyEnv({ DEV_AUTH: '1', WEBAPP_URL: 'https://iki.test/' });
+  useAi({
+    async run(model) {
+      if (model.includes('whisper')) return { text: ' Ики, с чего начать? ' };
+      const enc = new TextEncoder();
+      return new ReadableStream({ start(ctl) { ctl.enqueue(enc.encode(`data: ${JSON.stringify({ response: 'С малого шага.' })}\n\ndata: [DONE]\n\n`)); ctl.close(); } });
+    },
+  });
+  const res = await api.request('/voice?date=2026-12-07', { method: 'POST', headers: { authorization: 'tma dev:5', 'content-type': 'audio/wav' }, body: new Uint8Array(2000) });
+  const lines = (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lines[0].you, 'Ики, с чего начать?');
+  assert.equal(lines.filter((l) => l.t).map((l) => l.t).join(''), 'С малого шага.');
+  assert.ok(lines.at(-1).done);
+});
