@@ -231,6 +231,26 @@ export async function refCounts(userId: number) {
   return { invited: r?.invited ?? 0, rewarded: r?.rewarded ?? 0 };
 }
 
+/** Шаги воронки для /stats владельца — по порядку пути человека. */
+export const FUNNEL_STEPS = ['bot_start', 'tests_done', 'result_seen', 'goal_set', 'plan_started', 'checkin', 'week_checkin', 'coach_message', 'invoice', 'paid'] as const;
+
+/** Сводка за последние `days` дней: новые люди, уникальные люди на каждом шаге, звёзды (без возвратов). */
+export async function funnelStats(days: number) {
+  const since = `-${Math.max(1, Math.min(365, Math.floor(days)))} days`;
+  const rows = await db().all<{ name: string; n: number }>(
+    `SELECT name, COUNT(DISTINCT user_id) AS n FROM events WHERE created_at >= datetime('now', ?) GROUP BY name`, since);
+  const by = Object.fromEntries(rows.map((r) => [r.name, r.n]));
+  const users = await db().first<{ total: number; fresh: number }>(
+    `SELECT COUNT(*) AS total, COALESCE(SUM(created_at >= datetime('now', ?)), 0) AS fresh FROM users`, since);
+  const pay = await db().first<{ stars: number; n: number }>(
+    `SELECT COALESCE(SUM(stars), 0) AS stars, COUNT(*) AS n FROM payments WHERE refunded_at IS NULL AND created_at >= datetime('now', ?)`, since);
+  return {
+    total: users?.total ?? 0, fresh: users?.fresh ?? 0,
+    steps: FUNNEL_STEPS.map((name) => ({ name, n: by[name] ?? 0 })),
+    stars: pay?.stars ?? 0, payments: pay?.n ?? 0,
+  };
+}
+
 /** Последний не возвращённый платёж человека — для /refund владельца. */
 export function lastPayment(userId: number) {
   return db().first<{ charge_id: string; product: string; stars: number; created_at: string }>(

@@ -2,7 +2,7 @@ import { Bot, InlineKeyboard, webhookCallback } from 'grammy';
 import { normalizeLang, type Lang } from '@karta/core';
 import { config, isAdmin, webhookSecret } from './config.js';
 import { addDocument } from './kb.js';
-import { access, confirmLoginCode, ensureUser, getJourney, getUser, kbClear, kbStats, lastCharge, lastPayment, markRefunded, recordPayment, saveJourney, track, updateUser } from './db.js';
+import { access, confirmLoginCode, ensureUser, funnelStats, getJourney, getUser, kbClear, kbStats, lastCharge, lastPayment, markRefunded, recordPayment, saveJourney, track, updateUser } from './db.js';
 import { LOGIN_CODE_RE } from './auth.js';
 import { rememberInviter, REF_DAYS } from './referral.js';
 
@@ -169,6 +169,26 @@ function register(b: Bot) {
     }
     await track(uid, 'refund', { product: p.product, stars: p.stars, by: ctx.from!.id });
     await ctx.reply(`Вернул ${p.stars} ⭐ за «${p.product}» (${p.created_at}). Доступ по этому платежу снят.`);
+  });
+
+  // сводка воронки: только владельцы. /stats — за 7 дней, /stats 30 — за 30
+  const STEP_RU: Record<string, string> = {
+    bot_start: 'открыли бота', tests_done: 'ответили на 9 вопросов', result_seen: 'увидели карту', goal_set: 'выбрали цель',
+    plan_started: 'начали план', checkin: 'отметили шаг', week_checkin: 'подвели неделю', coach_message: 'писали Ики',
+    invoice: 'открыли оплату', paid: 'оплатили',
+  };
+  b.command('stats', async (ctx) => {
+    if (!admin(ctx.from)) return;
+    const days = Number(ctx.match?.trim() || 7);
+    if (!Number.isInteger(days) || days < 1 || days > 365) return void (await ctx.reply('Формат: /stats или /stats <дней 1–365>'));
+    const s = await funnelStats(days);
+    const top = s.steps[0].n || 1;
+    const lines = s.steps.map((x) => `${STEP_RU[x.name]}: ${x.n}${x.name === 'bot_start' ? '' : ` (${Math.round((x.n / top) * 100)}%)`}`);
+    await ctx.reply([
+      `За ${days} дн.: новых ${s.fresh}, всего людей ${s.total}.`, '',
+      ...lines, '',
+      `Звёзды: ${s.stars} ⭐ (${s.payments} оплат, без возвратов).`,
+    ].join('\n'));
   });
 
   b.command('paysupport', (ctx) => ctx.reply(T[normalizeLang(ctx.from?.language_code)].support));

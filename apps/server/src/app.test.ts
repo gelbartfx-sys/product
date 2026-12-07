@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { applyEnv } from './config.js';
-import { useSql, ensureUser, updateUser, saveJourney, getUser, confirmLoginCode, pushSubs } from './db.js';
+import { useSql, ensureUser, updateUser, saveJourney, getUser, confirmLoginCode, pushSubs, track, recordPayment, markRefunded, funnelStats } from './db.js';
 import { nodeSqlite } from './sqlite.js';
 import { api, publicApi } from './api.js';
 import { signSession, verifySession } from './auth.js';
@@ -181,4 +181,18 @@ test('пригласи друга: запоминаем пригласившег
   const info = await inviteInfo((await getUser(20))!);
   assert.equal(info.invited, 1);
   assert.equal(info.rewarded, 1);
+});
+
+test('сводка /stats: уникальные люди по шагам, звёзды без возвратов', async () => {
+  const before = await funnelStats(7);
+  await ensureUser(701, 'ru'); await ensureUser(702, 'ru');
+  await track(701, 'bot_start'); await track(701, 'bot_start'); await track(702, 'bot_start'); await track(701, 'tests_done');
+  await recordPayment('stats-c1', 701, 'goal', 150); await recordPayment('stats-c2', 702, 'map', 300);
+  await markRefunded('stats-c2');
+  const s = await funnelStats(7);
+  const n = (x: typeof s, k: string) => x.steps.find((t) => t.name === k)!.n;
+  assert.equal(n(s, 'bot_start') - n(before, 'bot_start'), 2);
+  assert.equal(n(s, 'tests_done') - n(before, 'tests_done'), 1);
+  assert.equal(s.stars - before.stars, 150);
+  assert.equal(s.fresh - before.fresh, 2);
 });
