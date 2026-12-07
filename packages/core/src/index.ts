@@ -7,5 +7,6 @@ export * from './actionMap.js';
 export * from './spheres.js';
 export * from './journeyText.js';
 export * from './journey.js';
+export * from './rank.js';
 export * from './coach.js';
 export * from './transfer.js';

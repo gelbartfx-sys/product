@@ -37,6 +37,8 @@ function read(e: EnvLike) {
     priceGoal: num(e, 'PRICE_GOAL_STARS', 150),          // разово: одна цель и путь к ней (цикл 4 недели)
     priceMapMonth: num(e, 'PRICE_MAP_MONTH_STARS', 300),  // подписка: все следующие цели, каждые 30 дней
     priceCoachMonth: num(e, 'PRICE_COACH_MONTH_STARS', 450), // подписка с Ики: путь + ИИ, каждые 30 дней
+    // карта по ответам (rank.ts): '1' — включить после сверки таблицы SIGNALS с партнёром
+    mapByAnswers: str(e, 'MAP_BY_ANSWERS') === '1',
     switchBonusDays: num(e, 'SWITCH_BONUS_DAYS', 14), // подарок к подписке тем, кто уже покупал разовую цель (решение Кая 07.12)
 
     // Локальная разработка в обычном браузере без Telegram: заголовок "tma dev:<id>"

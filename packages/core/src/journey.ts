@@ -1,5 +1,6 @@
 import { calcMatrix, type PointKey } from './matrix.js';
 import { questions, validateAnswer, QUESTION_RULES, type Answer, type Lang } from './ikigai.js';
+import { rankByAnswers } from './rank.js';
 import { streak } from './actionMap.js';
 import {
   DAYS, DIRECTION, GOALS, INSIGHT, MINUTES, TASK_KINDS, TEST_BLOCKS, WEEKS, growthText, guideFor, strengthText,
@@ -71,6 +72,7 @@ export interface Ctx {
   birthDate: string | null;
   lang: Lang;
   paid: boolean;      // подписка активна
+  byAnswers?: boolean; // карта по ответам: ответы выбирают три качества из набора по дате (rank.ts), выключено до сверки с партнёром
   passes?: number;    // купленные разовые цели, ещё не начатые
   today: string; // YYYY-MM-DD по времени человека
 }
@@ -126,12 +128,9 @@ const STRENGTH_POINTS: PointKey[] = ['B2', 'A', 'money', 'B', 'C2', 'E', 'C'];
 
 function energies(birthDate: string) {
   const m = calcMatrix(birthDate);
-  const picked: number[] = [];
-  for (const k of STRENGTH_POINTS) {
-    if (!picked.includes(m[k])) picked.push(m[k]);
-    if (picked.length === 3) break;
-  }
-  return { strengths: picked, growth: m.D };
+  const pool: number[] = [];
+  for (const k of STRENGTH_POINTS) if (!pool.includes(m[k])) pool.push(m[k]);
+  return { strengths: pool.slice(0, 3), pool, growth: m.D };
 }
 
 const lower = (s?: string) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : '');
@@ -159,8 +158,10 @@ function echo(d: JourneyData, i: number, lang: Lang) {
   const all = picks(d, q, lang, 2);
   const p = all[k] ?? all[0];
   if (!p) return undefined;
-  return lang === 'ru' ? `Это видно и по твоим ответам: «${p}»` : `Your answers show it too: "${p}"`;
+  return echoOf(p, lang);
 }
+
+const echoOf = (p: string, lang: Lang) => (lang === 'ru' ? `Это видно и по твоим ответам: «${p}»` : `Your answers show it too: "${p}"`);
 
 /* ---------- цели и план ---------- */
 
@@ -298,9 +299,13 @@ export function view(d: JourneyData, c: Ctx) {
   if (!c.birthDate || !d.profile || !testsDone(d)) return base;
 
   const e = energies(c.birthDate);
+  const ranked = c.byAnswers ? rankByAnswers(e.pool, d.answers) : null;
+  if (ranked) e.strengths = ranked.picked;
   const strengths = e.strengths.map((n, i) => {
     const t = strengthText(n, lang);
-    return { title: t.title, text: t.text, echo: echo(d, i, lang), apply: paid ? t.apply : undefined };
+    const why = ranked?.because[n];
+    const echoText = why ? echoOf(questions(lang)[why.q].options[why.option], lang) : echo(d, i, lang);
+    return { title: t.title, text: t.text, echo: echoText, apply: paid ? t.apply : undefined };
   });
   const g = growthText(e.growth, lang);
   const result = {

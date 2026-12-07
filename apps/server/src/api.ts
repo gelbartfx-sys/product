@@ -91,7 +91,7 @@ function localToday(u: UserRow, date?: string | null) {
 }
 
 function ctxOf(u: UserRow, date?: string | null): Ctx {
-  return { birthDate: u.birth_date, lang: u.lang, paid: access(u).mapActive, passes: u.goal_passes ?? 0, today: localToday(u, date) };
+  return { birthDate: u.birth_date, lang: u.lang, paid: access(u).mapActive, passes: u.goal_passes ?? 0, today: localToday(u, date), byAnswers: config.mapByAnswers };
 }
 
 async function state(u: UserRow, date?: string | null) {

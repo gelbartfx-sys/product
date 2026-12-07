@@ -15,7 +15,7 @@ const plural = (n: number, one: string, few: string, many: string) => {
 export function reminderFor(u: UserRow, today: string) {
   const acc = access(u);
   const d = getJourney(u);
-  const info = reminderInfo(d, { birthDate: u.birth_date, lang: u.lang, paid: acc.mapActive, passes: u.goal_passes, today });
+  const info = reminderInfo(d, { birthDate: u.birth_date, lang: u.lang, paid: acc.mapActive, passes: u.goal_passes, today, byAnswers: config.mapByAnswers });
   // нет доступа (кончилась подписка, а цикл не оплачен разово) — не напоминаем: экран продления покажет приложение
   if (!info || info.stage === 'renew') return null;
   const ru = u.lang === 'ru';

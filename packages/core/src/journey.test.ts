@@ -235,3 +235,28 @@ test('день плана укладывается в минуты из проф
     assert.ok(over === 0 || (days === 7 && level === 'ambitious' && over <= 4), `${minutes}/${days}/${level}: перебор ${over} дн.`);
   }
 });
+
+test('карта по ответам: без флага — как раньше; с флагом ответы выбирают три качества из набора по дате', async () => {
+  const { rankByAnswers } = await import('./rank.js');
+  const base = (c: Ctx, sel: number[]) => {
+    let d = run(emptyJourney(), { type: 'profile', profile: { situation: 0, sphere: 1, minutes: 20, days: 5, mood: 5 } }, c);
+    for (const b of TEST_BLOCKS) for (const q of b.questions) d = run(d, { type: 'answer', q, answer: { selected: sel } }, c);
+    return d;
+  };
+  const off = ctx({ birthDate: '1992-03-14' });
+  const on = ctx({ birthDate: '1992-03-14', byAnswers: true });
+  const v0 = view(base(off, [0, 1]), off);
+  assert.ok('result' in v0 && v0.result);
+  // набор по дате для этой синтетической даты
+  const pool = rankByAnswers([16, 14, 20, 7, 3], {}).picked;
+  assert.deepEqual(pool, [16, 14, 20], 'без ответов — первые три из набора');
+  // ответы, которые сильно говорят за «Организатора» (4): организовывать, порядок в делах, лидер команды
+  const r = rankByAnswers([16, 14, 20, 4], { 0: { selected: [2, 10], top: [2] }, 5: { selected: [15] }, 8: { selected: [5] } });
+  assert.equal(r.picked[0], 4);
+  assert.deepEqual(r.because[4], { q: 0, option: 2 });
+  // в виде шага флаг меняет выбор только в пределах набора и подставляет поддержавший ответ
+  const v1 = view(base(on, [0, 1]), on);
+  assert.ok('result' in v1 && v1.result);
+  assert.equal(v1.result.strengths.length, 3);
+  for (const s of v1.result.strengths) assert.ok(s.echo === undefined || s.echo.includes('«'));
+});
