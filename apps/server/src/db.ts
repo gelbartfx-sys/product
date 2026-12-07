@@ -296,6 +296,16 @@ export async function getCard(key: string) {
   return (await db().first<{ png: string }>('SELECT png FROM cards WHERE key = ?', key))?.png;
 }
 
+/** Кто мог уйти: была подписка (путь или Ики), напоминания не выключены. Остальное (доступ уже кончился, сколько дней) решает reminders.ts. */
+export function lapsedCandidates() {
+  return db().all<UserRow>(`SELECT * FROM users WHERE remind_hour >= 0 AND remind_tg = 1 AND (sub_until IS NOT NULL OR coach_until IS NOT NULL)`);
+}
+
+/** Письмо возврата с этим ключом уже уходило? (ключ — день паузы и дата конца доступа, чтобы после новой подписки всё началось заново) */
+export async function winbackSent(userId: number, key: string) {
+  return !!(await db().first<{ x: number }>(`SELECT 1 AS x FROM events WHERE user_id = ? AND name = 'winback' AND meta = ? LIMIT 1`, userId, JSON.stringify({ key })));
+}
+
 /** Telegram ID владельцев из ADMIN_IDS: числа как есть, @имена — по тем, кто уже заходил в бота. */
 export async function ownerIds(list: string) {
   const items = list.split(/[\s,]+/).filter(Boolean);

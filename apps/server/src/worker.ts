@@ -5,7 +5,7 @@ import { useSql } from './db.js';
 import { d1, type D1Like } from './d1.js';
 import { useAi, type AiLike } from './ai.js';
 import { connectBot, webhook } from './bot.js';
-import { runReminders } from './reminders.js';
+import { runReminders, runWinback } from './reminders.js';
 
 /**
  * Cloudflare Workers + D1 — бесплатный хостинг: 100 000 запросов в день, база 5 ГБ.
@@ -59,6 +59,6 @@ export default {
   },
   scheduled(_event: unknown, env: Env, ctx: Ctx) {
     init(env);
-    ctx.waitUntil(runReminders());
+    ctx.waitUntil(runReminders().then(() => runWinback()));
   },
 };

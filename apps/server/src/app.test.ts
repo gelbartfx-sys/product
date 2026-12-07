@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { applyEnv } from './config.js';
-import { useSql, ensureUser, updateUser, saveJourney, getUser, confirmLoginCode, pushSubs, track, recordPayment, markRefunded, funnelStats, ownerIds, alertDue, switchBonus } from './db.js';
+import { useSql, ensureUser, updateUser, saveJourney, getUser, confirmLoginCode, pushSubs, track, recordPayment, markRefunded, funnelStats, ownerIds, alertDue, switchBonus, winbackSent } from './db.js';
 import { nodeSqlite } from './sqlite.js';
 import { api, publicApi } from './api.js';
 import { signSession, verifySession } from './auth.js';
@@ -240,4 +240,26 @@ test('карточка для сторис: только JPEG, ссылка по
   assert.equal(again.url, up.url);
   assert.equal((await api.request('/card', auth('tma dev:901', { method: 'POST', body: new TextEncoder().encode('<svg>'.repeat(40)) }))).status, 400);
   assert.equal((await publicApi.request('/card/zzz.jpg')).status, 404);
+});
+
+test('письма возврата: 3, 7 и 14 день после конца подписки, только самая поздняя отметка, активным и через 16 дней — нет', async () => {
+  const { winbackFor } = await import('./reminders.js');
+  const now = Date.parse('2026-12-20T09:00:00Z');
+  const ago = (d: number) => new Date(now - d * 864e5).toISOString();
+  await ensureUser(1001, 'ru');
+  const u = async (over: Record<string, unknown>) => { await updateUser(1001, over as never); return (await getUser(1001))!; };
+  assert.equal(winbackFor(await u({ sub_until: ago(1) }), now), null);
+  const w3 = winbackFor(await u({ sub_until: ago(4) }), now)!;
+  assert.equal(w3.day, 3);
+  assert.match(w3.text, /на паузе 4 дня/);
+  assert.equal(winbackFor(await u({ sub_until: ago(9) }), now)!.day, 7);
+  assert.equal(winbackFor(await u({ sub_until: ago(15) }), now)!.day, 14);
+  assert.equal(winbackFor(await u({ sub_until: ago(20) }), now), null);
+  // доступ ещё есть (Ики оплачен) — не пишем
+  assert.equal(winbackFor(await u({ sub_until: ago(9), coach_until: new Date(now + 864e5).toISOString() }), now), null);
+  // ключ включает дату конца: после новой подписки и нового конца письма начнутся заново
+  const k1 = winbackFor(await u({ sub_until: ago(9), coach_until: null }), now)!.key;
+  assert.equal(await winbackSent(1001, k1), false);
+  await track(1001, 'winback', { key: k1 });
+  assert.equal(await winbackSent(1001, k1), true);
 });

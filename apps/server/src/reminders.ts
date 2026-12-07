@@ -2,8 +2,8 @@ import { alertOwner } from './alerts.js';
 import { InlineKeyboard } from 'grammy';
 import { reminderInfo } from '@karta/core';
 import { getBot, webAppUrl } from './bot.js';
-import { config } from './config.js';
-import { access, deletePushSub, getJourney, pushSubs, remindable, updateUser, type UserRow } from './db.js';
+import { config, freeAccess } from './config.js';
+import { access, deletePushSub, getJourney, lapsedCandidates, pushSubs, remindable, track, updateUser, winbackSent, type UserRow } from './db.js';
 import { sendPush, vapidPublicKey, type PushMessage } from './webpush.js';
 
 const plural = (n: number, one: string, few: string, many: string) => {
@@ -100,5 +100,68 @@ export async function runReminders(now = Date.now()) {
       }
     }
     if (done) await updateUser(u.id, { last_remind: today });
+  }
+}
+
+/* ---------- возврат ушедших: подписка кончилась и не продлена ---------- */
+
+export const WINBACK_DAYS = [3, 7, 14];
+const DAY = 24 * 3600 * 1000;
+
+/**
+ * Письмо на 3-й, 7-й и 14-й день паузы: что человек уже сделал и кнопка «продолжить».
+ * Пропущенные отметки не догоняем — уходит только самая поздняя из наступивших. После 16 дней — молчим.
+ */
+export function winbackFor(u: UserRow, now: number) {
+  // доступ без оплаты (владелец, тестировщики) — не пишем; оплаченный срок ещё идёт — days < 0, тоже не пишем
+  if (freeAccess(u)) return null;
+  const ends = [u.sub_until, u.coach_until].filter(Boolean).map((x) => Date.parse(x!)).filter((x) => !Number.isNaN(x));
+  if (!ends.length) return null;
+  const end = Math.max(...ends);
+  const days = Math.floor((now - end) / DAY);
+  if (days < WINBACK_DAYS[0] || days > 16) return null;
+  const day = [...WINBACK_DAYS].reverse().find((d) => days >= d)!;
+  const d = getJourney(u);
+  const steps = d.checks.length;
+  const goals = d.history.length;
+  const goal = d.plan?.goal ?? d.history.at(-1)?.goal;
+  const ru = u.lang === 'ru';
+  let text: string;
+  if (day === 14) {
+    text = ru
+      ? `${goal ? `Цель «${goal}» ждёт. ` : ''}Всё, что ты сделал, сохранилось: ${steps} ${plural(steps, 'шаг', 'шага', 'шагов')}. Вернуться можно в любой день — с того же места.`
+      : `${goal ? `Your goal "${goal}" is waiting. ` : ''}Everything you did is saved: ${steps} steps. You can come back any day, right where you left off.`;
+  } else {
+    const done = ru
+      ? `${steps} ${plural(steps, 'шаг', 'шага', 'шагов')}${goals ? ` и ${goals} ${plural(goals, 'цель', 'цели', 'целей')}` : ''}`
+      : `${steps} steps${goals ? ` and ${goals} ${goals === 1 ? 'goal' : 'goals'}` : ''}`;
+    text = ru
+      ? `Твой путь на паузе ${days} ${plural(days, 'день', 'дня', 'дней')}. За время с iki у тебя ${done}. Всё сохранилось — продолжим с того же места?`
+      : `Your path has been paused for ${days} days. With iki you have done ${done}. Everything is saved — shall we pick up where you left off?`;
+  }
+  const kb = new InlineKeyboard().webApp(ru ? 'Продолжить путь' : 'Continue my path', webAppUrl());
+  return { key: `${day}:${new Date(end).toISOString().slice(0, 10)}`, day, text, kb };
+}
+
+/** Раз в день в час напоминаний: письма возврата ботом. Выключенные напоминания и остановленный бот — не пишем. */
+export async function runWinback(now = Date.now()) {
+  if (!config.botToken || !config.webAppUrl) return;
+  for (const u of await lapsedCandidates()) {
+    const local = new Date(now + u.tz_offset * 60000);
+    const today = local.toISOString().slice(0, 10);
+    if (local.getUTCHours() !== u.remind_hour || u.last_remind === today) continue;
+    const w = winbackFor(u, now);
+    if (!w || (await winbackSent(u.id, w.key))) continue;
+    try {
+      await getBot().api.sendMessage(u.id, w.text, { reply_markup: w.kb });
+    } catch (e) {
+      if ((e as { error_code?: number }).error_code !== 403) {
+        console.error('winback failed', u.id, (e as Error).message);
+        await alertOwner('reminders', `возврат ${u.id}: ${(e as Error).message}`);
+        continue;
+      }
+    }
+    await track(u.id, 'winback', { key: w.key });
+    await updateUser(u.id, { last_remind: today });
   }
 }

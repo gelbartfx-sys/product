@@ -8,7 +8,7 @@ import { config } from './config.js';
 import { api, publicApi } from './api.js';
 import { startPolling } from './bot.js';
 import { useSql } from './db.js';
-import { runReminders } from './reminders.js';
+import { runReminders, runWinback } from './reminders.js';
 import { nodeSqlite } from './sqlite.js';
 import { dbPath, migrationsDir, webDist } from './paths.js';
 
@@ -35,5 +35,5 @@ if (fs.existsSync(webDist)) {
 
 serve({ fetch: app.fetch, port: config.port }, (info) => console.log(`api on http://localhost:${info.port}`));
 await startPolling();
-setInterval(() => void runReminders(), 10 * 60 * 1000);
-void runReminders();
+setInterval(() => void runReminders().then(() => runWinback()), 10 * 60 * 1000);
+void runReminders().then(() => runWinback());
