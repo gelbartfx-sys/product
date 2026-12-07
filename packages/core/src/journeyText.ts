@@ -166,16 +166,16 @@ export const INSIGHT: Record<Lang, Record<TestBlockId, (a: string, b: string) =>
 
 export const DIRECTION: Record<Lang, ((s: string) => string)[]> = {
   ru: [
-    (s) => `Найти дело, в котором раскроется твоя сила: ${s}`,
-    (s) => `Перейти к своему делу, опираясь на свою силу: ${s}`,
-    (s) => `Выйти за свой потолок через свою силу: ${s}`,
-    (s) => `Проверить новое направление, где работает твоя сила: ${s}`,
+    (s) => `Найти дело, в котором раскроется твоя сильная сторона «${s}»`,
+    (s) => `Перейти к своему делу, где пригодится твоя сильная сторона «${s}»`,
+    (s) => `Выйти за свой потолок, опираясь на сильную сторону «${s}»`,
+    (s) => `Проверить новое направление, где работает твоя сильная сторона «${s}»`,
   ],
   en: [
-    (s) => `Find work where your strength comes alive: ${s}`,
-    (s) => `Move to work of your own, building on your strength: ${s}`,
-    (s) => `Break through your ceiling with your strength: ${s}`,
-    (s) => `Test a new direction where your strength works: ${s}`,
+    (s) => `Find work where your strength "${s}" comes alive`,
+    (s) => `Move to work of your own where your strength "${s}" pays off`,
+    (s) => `Break through your ceiling with your strength "${s}"`,
+    (s) => `Test a new direction where your strength "${s}" works`,
   ],
 };
 
@@ -188,14 +188,14 @@ export const GOALS: Record<Lang, [Goal, Goal, Goal][][]> = {
       ['Попробовать 2 направления по 3 раза и собрать отзывы 3 людей', '6 проб и 3 отзыва'],
       ['Выбрать направление и сделать в нём первый результат, который можно показать', 'Готовый результат, показанный 3 людям']],
     [['Понять, куда переходить: 3 разговора с людьми из нужной сферы', '3 разговора и выбранная сфера'],
-      ['Сделать один проект в новой сфере параллельно с работой', 'Завершённый проект'],
+      ['Сделать один проект в новой сфере параллельно с работой', 'Проект готов и показан 3 людям'],
       ['Получить первый заказ или предложение в новой сфере', '1 заказ или предложение']],
-    [['Найти одну точку роста и работать над ней каждую неделю', 'Точка роста отработана 4 недели'],
+    [['Найти одну точку роста и работать над ней каждую неделю', '4 недели работы над точкой роста и замер «было → стало»'],
       ['Сделать одно улучшение и проверить его на 5 людях', 'Улучшение и 5 отзывов'],
       ['Создать новое предложение и показать его 10 людям', 'Предложение и 10 показов']],
-    [['Изучить направление и поговорить с 2 практиками', 'Изучены основы и 2 разговора'],
-      ['Сделать первый учебный проект', 'Готовый учебный проект'],
-      ['Сделать проект для реального человека и получить отзыв', 'Проект и отзыв']],
+    [['Изучить направление и поговорить с 2 практиками', 'Конспект основ и 2 разговора с практиками'],
+      ['Сделать первый учебный проект', 'Учебный проект готов и показан 2 людям'],
+      ['Сделать проект для реального человека и получить отзыв', 'Проект отдан человеку и получен 1 отзыв']],
     ],
     [
     [['Заниматься выбранным делом 3 раза в неделю и вести дневник результатов', '12 занятий и дневник'],
@@ -204,8 +204,8 @@ export const GOALS: Record<Lang, [Goal, Goal, Goal][][]> = {
     [['Выделить 3 часа в неделю на новое дело и вести учёт', '12 часов в новом деле'],
       ['Сделать второй проект в новой сфере и собрать портфолио', '2 проекта в портфолио'],
       ['Получить 3 заказа или собеседование в новой сфере', '3 заказа или собеседование']],
-    [['Убрать одну задачу, которая тормозит рост: передать или упростить', 'Задача убрана, время освободилось'],
-      ['Поднять один главный показатель своего дела', 'Показатель вырос и записан'],
+    [['Убрать одну задачу, которая тормозит рост: передать или упростить', 'Задача передана или упрощена, освобождён 1 час в неделю'],
+      ['Поднять один главный показатель своего дела', 'Показатель записан в начале и вырос к концу 4-й недели'],
       ['Запустить новое направление или продукт и получить первых клиентов', '3 первых клиента']],
     [['Практиковать новое направление 3 раза в неделю', '12 практик'],
       ['Сделать 2 проекта для реальных людей и собрать отзывы', '2 проекта и 2 отзыва'],
@@ -218,14 +218,14 @@ export const GOALS: Record<Lang, [Goal, Goal, Goal][][]> = {
       ['Try 2 directions 3 times each and collect feedback from 3 people', '6 tries and 3 pieces of feedback'],
       ['Choose a direction and make a first result you can show', 'A finished result shown to 3 people']],
     [['Find where to move: 3 conversations with people in the field', '3 conversations and a chosen field'],
-      ['Do one project in the new field alongside your job', 'A finished project'],
+      ['Do one project in the new field alongside your job', 'The project is done and shown to 3 people'],
       ['Get a first order or offer in the new field', '1 order or offer']],
-    [['Find one growth point and work on it every week', 'Growth point worked on for 4 weeks'],
+    [['Find one growth point and work on it every week', '4 weeks on the growth point and a before/after check'],
       ['Make one improvement and test it with 5 people', 'An improvement and 5 pieces of feedback'],
       ['Create a new offer and show it to 10 people', 'An offer and 10 showings']],
-    [['Study the direction and talk to 2 practitioners', 'Basics studied and 2 conversations'],
-      ['Make a first practice project', 'A finished practice project'],
-      ['Make a project for a real person and get feedback', 'A project and feedback']],
+    [['Study the direction and talk to 2 practitioners', 'Notes on the basics and 2 talks with practitioners'],
+      ['Make a first practice project', 'The practice project is done and shown to 2 people'],
+      ['Make a project for a real person and get feedback', 'The project is handed over and 1 piece of feedback received']],
     ],
     [
     [['Do the chosen activity 3 times a week and keep a results log', '12 sessions and a log'],
@@ -234,8 +234,8 @@ export const GOALS: Record<Lang, [Goal, Goal, Goal][][]> = {
     [['Set aside 3 hours a week for the new work and track them', '12 hours in the new work'],
       ['Do a second project in the new field and build a portfolio', '2 projects in a portfolio'],
       ['Get 3 orders or an interview in the new field', '3 orders or an interview']],
-    [['Remove one task that blocks growth: delegate or simplify it', 'Task removed, time freed up'],
-      ['Raise one key metric of your work', 'The metric grew and is recorded'],
+    [['Remove one task that blocks growth: delegate or simplify it', 'The task is delegated or simplified, 1 hour a week freed'],
+      ['Raise one key metric of your work', 'The metric is recorded at the start and higher by the end of week 4'],
       ['Launch a new line or product and get first clients', '3 first clients']],
     [['Practice the new direction 3 times a week', '12 practice sessions'],
       ['Do 2 projects for real people and collect feedback', '2 projects and 2 pieces of feedback'],
@@ -366,7 +366,7 @@ export const GUIDES: Record<Lang, Record<TaskKind | 'session', GuideTpl>> = {
     list: {
       why: 'Сначала нужен широкий выбор: из длинного списка легче найти своё, чем угадать с первого раза.',
       steps: ['Поставь таймер на 15 минут и пиши всё подряд, не оценивая. Сейчас важно количество.', 'Застрял — вспомни, за что тебя благодарили, что делаешь без усилий, чем занимался бы бесплатно.', 'Добавь пару смелых вариантов, которые кажутся «не для тебя».', 'В конце отметь 2–3 пункта, от которых появляется интерес.'],
-      tip: 'Держи в голове свою силу — {strength} — и спрашивай себя, где она пригодилась бы.',
+      tip: 'Держи в голове свою сильную сторону «{strength}» и спрашивай себя, где она пригодилась бы.',
       minutes: 15,
     },
     choose: {
@@ -414,7 +414,7 @@ export const GUIDES: Record<Lang, Record<TaskKind | 'session', GuideTpl>> = {
     make: {
       why: 'Готовый результат, даже маленький, двигает дальше, чем идеальный план.',
       steps: ['Определи самый маленький законченный вариант результата, который можно сделать сегодня.', 'Поставь таймер и работай без отвлечений: телефон — в другую комнату.', 'Доведи до конца, даже если выходит неидеально.', 'Сохрани результат и отметь, что получилось лучше, чем ожидалось.'],
-      tip: 'Опирайся на свою силу — {strength}: делай так, как удобно именно тебе.',
+      tip: 'Опирайся на свою сильную сторону «{strength}»: делай так, как удобно именно тебе.',
       minutes: 30,
     },
     plan: {
@@ -458,7 +458,7 @@ export const GUIDES: Record<Lang, Record<TaskKind | 'session', GuideTpl>> = {
     list: {
       why: 'You need a wide choice first: it is easier to find yours in a long list than to guess the first time.',
       steps: ['Set a 15-minute timer and write everything down without judging. Quantity matters now.', 'Stuck? Recall what people thank you for, what you do effortlessly, what you would do for free.', 'Add a couple of bold options that feel "not for you".', 'At the end, mark the 2–3 items that spark interest.'],
-      tip: 'Keep your strength in mind — {strength} — and ask where it would help.',
+      tip: 'Keep your strength "{strength}" in mind and ask where it would help.',
       minutes: 15,
     },
     choose: {
@@ -506,7 +506,7 @@ export const GUIDES: Record<Lang, Record<TaskKind | 'session', GuideTpl>> = {
     make: {
       why: 'A finished result, even a small one, moves you further than a perfect plan.',
       steps: ['Define the smallest complete version of the result you can make today.', 'Set a timer and work without distractions: phone in another room.', 'Finish it, even if it is not perfect.', 'Save the result and note what turned out better than expected.'],
-      tip: 'Lean on your strength — {strength}: do it the way that suits you.',
+      tip: 'Lean on your strength "{strength}": do it the way that suits you.',
       minutes: 30,
     },
     plan: {

@@ -232,7 +232,7 @@ export async function refCounts(userId: number) {
 }
 
 /** Шаги воронки для /stats владельца — по порядку пути человека. */
-export const FUNNEL_STEPS = ['bot_start', 'tests_done', 'result_seen', 'goal_set', 'plan_started', 'checkin', 'week_checkin', 'coach_message', 'invoice', 'paid'] as const;
+export const FUNNEL_STEPS = ['bot_start', 'offer_cta', 'profile_done', 'tests_done', 'result_seen', 'goal_set', 'plan_started', 'checkin', 'week_checkin', 'coach_message', 'invoice', 'paid'] as const;
 
 /** Сводка за последние `days` дней: новые люди, уникальные люди на каждом шаге, звёзды (без возвратов). */
 export async function funnelStats(days: number) {
@@ -244,11 +244,54 @@ export async function funnelStats(days: number) {
     `SELECT COUNT(*) AS total, COALESCE(SUM(created_at >= datetime('now', ?)), 0) AS fresh FROM users`, since);
   const pay = await db().first<{ stars: number; n: number }>(
     `SELECT COALESCE(SUM(stars), 0) AS stars, COUNT(*) AS n FROM payments WHERE refunded_at IS NULL AND created_at >= datetime('now', ?)`, since);
+  // первый шаг в день оплаты (по UTC-дате): заплатил и сразу начал
+  const first = await db().first<{ paid: number; started: number }>(
+    `SELECT COUNT(DISTINCT p.user_id) AS paid,
+       COUNT(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM events c WHERE c.user_id = p.user_id AND c.name = 'checkin' AND date(c.created_at) = date(p.created_at)) THEN p.user_id END) AS started
+     FROM events p WHERE p.name = 'paid' AND p.created_at >= datetime('now', ?)`, since);
+  // D7: пришли 7…(days+7) дней назад — сколько из них что-то сделали через неделю и позже
+  const d7 = await db().first<{ cohort: number; back: number }>(
+    `SELECT COUNT(*) AS cohort,
+       COALESCE(SUM(EXISTS (SELECT 1 FROM events e WHERE e.user_id = u.id AND e.created_at >= datetime(u.created_at, '+7 days'))), 0) AS back
+     FROM users u WHERE u.created_at < datetime('now', '-7 days') AND u.created_at >= datetime('now', ?)`, `-${Math.max(1, Math.min(365, Math.floor(days))) + 7} days`);
+  // первое продление подписки: из тех, чья первая оплата подписки была больше 32 дней назад, сколько заплатили второй раз
+  const renew = await db().first<{ due: number; renewed: number }>(
+    `SELECT COUNT(*) AS due, COALESCE(SUM(n >= 2), 0) AS renewed FROM (
+       SELECT user_id, COUNT(*) AS n, MIN(created_at) AS first FROM payments
+       WHERE product IN ('map', 'coach') AND refunded_at IS NULL GROUP BY user_id
+     ) WHERE first < datetime('now', '-32 days')`);
+  const invited = await db().first<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM users WHERE ref_by IS NOT NULL AND created_at >= datetime('now', ?)`, since);
   return {
     total: users?.total ?? 0, fresh: users?.fresh ?? 0,
     steps: FUNNEL_STEPS.map((name) => ({ name, n: by[name] ?? 0 })),
     stars: pay?.stars ?? 0, payments: pay?.n ?? 0,
+    firstStep: { paid: first?.paid ?? 0, started: first?.started ?? 0 },
+    d7: { cohort: d7?.cohort ?? 0, back: d7?.back ?? 0 },
+    renew: { due: renew?.due ?? 0, renewed: renew?.renewed ?? 0 },
+    invited: invited?.n ?? 0,
   };
+}
+
+/** Telegram ID владельцев из ADMIN_IDS: числа как есть, @имена — по тем, кто уже заходил в бота. */
+export async function ownerIds(list: string) {
+  const items = list.split(/[\s,]+/).filter(Boolean);
+  const ids = items.filter((x) => /^\d+$/.test(x)).map(Number);
+  for (const name of items.filter((x) => !/^\d+$/.test(x))) {
+    const row = await db().first<{ id: number }>('SELECT id FROM users WHERE lower(tg_username) = ?', name.replace(/^@/, '').toLowerCase());
+    if (row) ids.push(row.id);
+  }
+  return [...new Set(ids)];
+}
+
+/** Оповещение о сбое этого вида не чаще раза в час: true — можно слать (и отметка поставлена). */
+export async function alertDue(kind: string) {
+  const meta = JSON.stringify({ kind });
+  const hit = await db().first<{ x: number }>(
+    `SELECT 1 AS x FROM events WHERE name = 'alert' AND meta = ? AND created_at >= datetime('now', '-1 hour') LIMIT 1`, meta);
+  if (hit) return false;
+  await db().run('INSERT INTO events (user_id, name, meta) VALUES (NULL, ?, ?)', 'alert', meta);
+  return true;
 }
 
 /** Последний не возвращённый платёж человека — для /refund владельца. */

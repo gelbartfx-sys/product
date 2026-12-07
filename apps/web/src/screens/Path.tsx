@@ -53,6 +53,10 @@ function StepNav({ onBack }: { onBack: () => void }) {
 
 /* ---------- 0. Оффер и мост: согласованное обещание из ролика ---------- */
 
+/** Ситуация, выбранная карточкой на оффере: «Есть своё дело» → потолок, «Ищешь себя» → не понимаю, чем заниматься. */
+let presetSituation: number | undefined;
+const WHO_SITUATION = [2, 0];
+
 export function Offer({ onStart }: { onStart: () => void }) {
   const { t } = useApp();
   const [phase, setPhase] = useState<'offer' | 'bridge'>('offer');
@@ -84,10 +88,11 @@ export function Offer({ onStart }: { onStart: () => void }) {
       <p className="lead tile-in" style={st(2)}>{o.sub}</p>
       <div className="who">
         {o.who.map(([icon, text], i) => (
-          <div key={text} className="who-row tile-in" style={st(i + 3)}>
+          <button key={text} className="who-row tile-in" style={st(i + 3)} onClick={() => { haptic(); presetSituation = WHO_SITUATION[i]; void api.event('offer_cta', { who: i }); setPhase('bridge'); scrollTop(); }}>
             <span className="mt-ico mint"><Icon name={icon} size={16} /></span>
             <b>{text}</b>
-          </div>
+            <span className="who-go" aria-hidden>›</span>
+          </button>
         ))}
       </div>
       <button className="btn primary emerald wide tile-in" style={st(5)} onClick={() => { haptic(); void api.event('offer_cta'); setPhase('bridge'); scrollTop(); }}>{o.cta}</button>
@@ -101,15 +106,19 @@ export function Offer({ onStart }: { onStart: () => void }) {
 export function ProfileStep() {
   const { t, state, setState, act } = useApp();
   const P = PROFILE_TEXT[state.user.lang];
-  const [i, setI] = useState(state.user.birthDate ? 1 : 0);
+  // порядок: ситуация, чем занят, минуты, дни, дата рождения, самочувствие. Ситуацию могла задать карточка оффера.
+  const [p, setP] = useState<{ situation?: number; sphere?: number; minutes?: number; days?: number }>(() => ({ situation: presetSituation }));
+  const [i, setI] = useState(presetSituation === undefined ? 0 : 1);
+  const DATE = 4;
+  const hasDate = !!state.user.birthDate;
   const [date, setDate] = useState('');
   const [consent, setConsent] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [p, setP] = useState<{ situation?: number; sphere?: number; minutes?: number; days?: number }>({});
-  const advance = () => { setTimeout(() => { setI((x) => x + 1); scrollTop(); }, 240); };
+  const advance = () => { setTimeout(() => { setI((x) => (x + 1 === DATE && hasDate ? DATE + 1 : x + 1)); scrollTop(); }, 240); };
+  const back = () => setI(i - 1 === DATE && hasDate ? DATE - 1 : i - 1);
   const w = t.profile.why;
-  const why = [t.profile.dateWhy, w.situation, w.sphere, w.minutes, w.days, w.mood][i];
+  const why = [w.situation, w.sphere, w.minutes, w.days, t.profile.dateWhy, w.mood][i];
 
   const saveDate = async () => {
     setBusy(true);
@@ -117,7 +126,8 @@ export function ProfileStep() {
     try {
       setState(await api.profile({ birthDate: date, consent: true }));
       haptic('success');
-      setI(1);
+      setI(DATE + 1);
+      scrollTop();
     } catch (e) {
       setErr((e as { body?: { message?: string } }).body?.message ?? t.error);
       haptic('error');
@@ -136,11 +146,11 @@ export function ProfileStep() {
 
   return (
     <div className="screen">
-      {i > 0 && <StepNav onBack={() => setI(i - 1)} />}
+      {i > 0 && <StepNav onBack={back} />}
       <StepBar i={1} labels={t.steps.pre} why={why} />
       <div className="dots">{Array.from({ length: 6 }, (_, n) => <span key={n} className={n <= i ? 'on' : ''} />)}</div>
       <div key={i}>
-        {i === 0 && (
+        {i === DATE && (
           <>
             <h2 className="rise" style={st(0)}>{t.profile.dateTitle}</h2>
             <div className="tile tile-in" style={st(1)}>
@@ -160,10 +170,10 @@ export function ProfileStep() {
             <button className="btn primary wide tile-in" style={st(2)} disabled={!date || !consent || busy} onClick={saveDate}>{t.profile.next}</button>
           </>
         )}
-        {i >= 1 && i <= 4 && (
+        {i < DATE && (
           <>
-            <h2 className="rise" style={st(0)}>{qs[i - 1][0]}</h2>
-            <Choice options={qs[i - 1][1]} value={current[i - 1]} onPick={(n) => { qs[i - 1][2](n); advance(); }} />
+            <h2 className="rise" style={st(0)}>{qs[i][0]}</h2>
+            <Choice options={qs[i][1]} value={current[i]} onPick={(n) => { qs[i][2](n); advance(); }} />
           </>
         )}
         {i === 5 && (
@@ -310,7 +320,7 @@ export function TestsStep() {
             <p className="muted rise" style={st(1)}>{k.progress(posInBlock + 1, block.questions.length)} · {block.title}</p>
             <h2 className="rise" style={st(2)}>{q.title}</h2>
             <p className="lead rise" style={st(3)}>{q.prompt}</p>
-            <p className="note rise" style={st(4)}>{q.hint}{q.max ? ` ${k.max(q.max)}.` : ''}{q.top ? ` ${k.top(q.top)}.` : ''}</p>
+            <p className="note rise" style={st(4)}>{q.hint}{q.max ? ` ${k.max(q.max)}.` : ''}{q.top && !q.hint.includes('⭐') ? ` ${k.top(q.top)}.` : ''}</p>
             <div className="options col">
               {q.options.map((o, i) => {
                 const on = draft.selected.includes(i);
@@ -749,7 +759,7 @@ export function Weeks({ weeks, current, onOpen }: { weeks: PlanWeek[]; current?:
               <span className={current === w.n ? 'week-n now' : 'week-n'}>{w.n}</span>
               <span className="week-body">
                 <span className="week-focus">{w.focus}</span>
-                <span className="week-sub">{t.plan.sessions(w.sessions)} · {w.tasks.length} {t.m.tasks}{current ? ` · ${done}/${total}` : ''}</span>
+                <span className="week-sub">{t.plan.sessions(w.sessions)} · {w.tasks.length} {t.m.tasksN(w.tasks.length)}{current ? ` · ${done}/${total}` : ''}</span>
                 {current !== undefined && <Meter value={done} max={total} tone={current === w.n ? 'accent' : 'mint'} />}
               </span>
               <span className="go" aria-hidden>{open === w.n ? '–' : '+'}</span>

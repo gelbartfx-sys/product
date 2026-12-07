@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { applyEnv } from './config.js';
-import { useSql, ensureUser, updateUser, saveJourney, getUser, confirmLoginCode, pushSubs, track, recordPayment, markRefunded, funnelStats } from './db.js';
+import { useSql, ensureUser, updateUser, saveJourney, getUser, confirmLoginCode, pushSubs, track, recordPayment, markRefunded, funnelStats, ownerIds, alertDue } from './db.js';
 import { nodeSqlite } from './sqlite.js';
 import { api, publicApi } from './api.js';
 import { signSession, verifySession } from './auth.js';
@@ -189,10 +189,22 @@ test('сводка /stats: уникальные люди по шагам, звё
   await track(701, 'bot_start'); await track(701, 'bot_start'); await track(702, 'bot_start'); await track(701, 'tests_done');
   await recordPayment('stats-c1', 701, 'goal', 150); await recordPayment('stats-c2', 702, 'map', 300);
   await markRefunded('stats-c2');
+  await track(701, 'paid'); await track(701, 'checkin'); await track(702, 'paid');
   const s = await funnelStats(7);
   const n = (x: typeof s, k: string) => x.steps.find((t) => t.name === k)!.n;
   assert.equal(n(s, 'bot_start') - n(before, 'bot_start'), 2);
   assert.equal(n(s, 'tests_done') - n(before, 'tests_done'), 1);
   assert.equal(s.stars - before.stars, 150);
   assert.equal(s.fresh - before.fresh, 2);
+  assert.equal(s.firstStep.paid - before.firstStep.paid, 2);
+  assert.equal(s.firstStep.started - before.firstStep.started, 1);
+});
+
+test('оповещения владельцу: @имя находится по базе, один вид сбоя — не чаще раза в час', async () => {
+  await ensureUser(9001, 'ru');
+  await updateUser(9001, { tg_username: 'Owner_X' });
+  assert.deepEqual((await ownerIds('123, @owner_x, @nobody')).sort(), [123, 9001]);
+  assert.equal(await alertDue('test-kind'), true);
+  assert.equal(await alertDue('test-kind'), false);
+  assert.equal(await alertDue('other-kind'), true);
 });

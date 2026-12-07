@@ -12,6 +12,7 @@ import { inviteInfo, rewardInvite } from './referral.js';
 import { chat, chatReady, sttReady, transcribe } from './ai.js';
 import { addMemo, doneOf, memoOf, scrub, scrubStream, settingsOf, systemPrompt, toMessages, visible } from './coach.js';
 import { knowledgeFor } from './kb.js';
+import { alertOwner } from './alerts.js';
 import { readingKey, readingPrompt } from './reading.js';
 import { speak, ttsReady } from './tts.js';
 import { sendPush, validSubscription, vapidPublicKey } from './webpush.js';
@@ -408,6 +409,7 @@ async function coachReply(c: Context<Env>, raw: string, date: string | undefined
     } catch (e) {
       const detail = String((e as Error)?.message ?? e).slice(0, 160);
       console.error('coach failed', detail);
+      await alertOwner(quotaOver(detail) ? 'quota' : 'coach', detail);
       // detail — короткая причина для экрана: по ней видно, что сломалось, без доступа к логам
       await s.write(JSON.stringify({ error: quotaOver(detail) ? 'quota' : 'coach_failed', detail }) + '\n');
     }
@@ -461,6 +463,7 @@ api.post('/reading', async (c) => {
     } catch (e) {
       const detail = String((e as Error)?.message ?? e).slice(0, 160);
       console.error('reading failed', detail);
+      await alertOwner(quotaOver(detail) ? 'quota' : 'reading', detail);
       await s.write(JSON.stringify({ error: quotaOver(detail) ? 'quota' : 'reading_failed', detail }) + '\n');
     }
   });

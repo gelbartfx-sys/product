@@ -1,3 +1,4 @@
+import { alertOwner } from './alerts.js';
 import { Buffer } from 'node:buffer';
 import type { Lang } from '@karta/core';
 import { config } from './config.js';
@@ -53,6 +54,7 @@ export async function* chat(system: string, messages: Msg[], maxTokens = 450, ex
       if (shown) throw e; // текст уже пошёл — второй ответ поверх не начинаем
     }
     console.error('coach model failed', model, (lastErr as Error).message);
+    await alertOwner('model', `${model}: ${(lastErr as Error).message}`);
   }
   throw lastErr ?? new Error('model_disabled');
 }

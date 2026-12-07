@@ -210,7 +210,7 @@ function planWeeks(d: JourneyData, plan: Plan, lang: Lang, strength: string): Pl
   const set = WEEKS[lang][tier] ?? WEEKS[lang][0];
   const tpl = set[sit] ?? set[0];
   const kinds = (TASK_KINDS[tier] ?? TASK_KINDS[0])[sit] ?? TASK_KINDS[0][0];
-  const vars = { strength: lower(strength), criterion: lower(plan.criterion), minutes: p.minutes };
+  const vars = { strength, criterion: lower(plan.criterion), minutes: p.minutes };
   const done = new Set(d.checks.map((c) => c.id));
   // последняя задача цикла — проверить критерий именно этой цели: план завершает цель, а не просто четыре недели
   const finish = lang === 'ru' ? `Проверить критерий: ${lower(plan.criterion)}` : `Check the criterion: ${lower(plan.criterion)}`;
@@ -249,9 +249,27 @@ function todayItems(d: JourneyData, plan: Plan, weeks: PlanWeek[], today: string
   if (doneToday.has(`w${wn}s`) || (sessionDays(w.sessions).includes(day % 7) && w.sessionsDone < w.sessions)) {
     out.push({ id: `w${wn}s`, text: w.session, kind: 'session', done: doneToday.has(`w${wn}s`), guide: w.sessionGuide, week: wn });
   }
-  // разовые задачи: незакрытые этой и прошлых недель, не больше двух — посильно в любой ритм
+  // разовые задачи: незакрытые этой и прошлых недель, не больше двух и в пределах минут дня из профиля.
+  // В день без занятия одна задача ставится всегда, даже если она длиннее; в день с занятием — только если влезает.
+  const budget = d.profile?.minutes ?? 20;
+  let used = out.length ? w.sessionGuide.minutes : 0;
   const pending = weeks.slice(0, wn).flatMap((x) => x.tasks.map((t) => ({ ...t, week: x.n }))).filter((t) => !t.done || doneToday.has(t.id));
-  for (const t of pending.slice(0, 2)) out.push({ id: t.id, text: t.text, kind: 'task', done: doneToday.has(t.id), guide: t.guide, week: t.week });
+  let tasks = 0;
+  for (const t of pending) {
+    if (tasks === 2) break;
+    const fits = doneToday.has(t.id) || used + t.guide.minutes <= budget || (!out.length && tasks === 0);
+    if (!fits) continue;
+    out.push({ id: t.id, text: t.text, kind: 'task', done: doneToday.has(t.id), guide: t.guide, week: t.week });
+    used += t.guide.minutes;
+    tasks++;
+  }
+  // страховка: открытых задач больше, чем дней до конца недели, — лишние ставим сегодня, чтобы неделя закрылась.
+  // Перебор минут уходит в конец недели и бывает только при плотном ритме (7 дней «амбициозно»: свободный день всего один).
+  const daysLeft = 6 - (day % 7);
+  const open = pending.filter((t) => !t.done && !out.some((o) => o.id === t.id));
+  for (const t of open.slice(0, Math.max(0, Math.min(2 - tasks, open.length - daysLeft)))) {
+    out.push({ id: t.id, text: t.text, kind: 'task', done: false, guide: t.guide, week: t.week });
+  }
   return out;
 }
 
@@ -289,7 +307,7 @@ export function view(d: JourneyData, c: Ctx) {
     strengths,
     growth: { title: g.title, text: paid ? g.text : undefined, tip: paid ? g.tip : undefined },
   };
-  const direction = DIRECTION[lang][d.profile.situation](lower(strengths[0].title));
+  const direction = DIRECTION[lang][d.profile.situation](strengths[0].title);
   const withResult = { ...base, result, direction, hasPlan: !!d.plan };
   if (!paid) {
     // доступ кончился посреди цикла: отдаём только итог по цели, без плана — для экрана продления

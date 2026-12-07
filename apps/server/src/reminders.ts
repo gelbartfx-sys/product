@@ -1,3 +1,4 @@
+import { alertOwner } from './alerts.js';
 import { InlineKeyboard } from 'grammy';
 import { reminderInfo } from '@karta/core';
 import { getBot, webAppUrl } from './bot.js';
@@ -82,7 +83,10 @@ export async function runReminders(now = Date.now()) {
         done = true;
       } catch (e) {
         if ((e as { error_code?: number }).error_code === 403) done = true;
-        else console.error('reminder failed', u.id, (e as Error).message);
+        else {
+          console.error('reminder failed', u.id, (e as Error).message);
+          await alertOwner('reminders', `${u.id}: ${(e as Error).message}`);
+        }
       }
     }
     for (const s of subs) {

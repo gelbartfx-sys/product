@@ -208,3 +208,30 @@ test('в текстах, которые видит человек, нет сло
     }
   }
 });
+
+test('день плана укладывается в минуты из профиля, и за 4 недели открываются все задачи', () => {
+  const add = (d: string, n: number) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+  for (const minutes of [10, 20, 40, 60]) for (const days of [3, 5, 7]) for (const level of ['light', 'medium', 'ambitious'] as const) {
+    const start = '2026-01-05';
+    const c = (today: string) => ctx({ paid: true, today });
+    let d = run(emptyJourney(), { type: 'profile', profile: { situation: 1, sphere: 1, minutes, days, mood: 6 } }, c(start));
+    for (const b of TEST_BLOCKS) for (const q of b.questions) d = run(d, { type: 'answer', q, answer: { selected: [0, 1] } }, c(start));
+    d = run(run(run(d, { type: 'resultSeen' }, c(start)), { type: 'goal', level }, c(start)), { type: 'start' }, c(start));
+    let over = 0;
+    for (let i = 0; i < 28; i++) {
+      const v = view(d, c(add(start, i)));
+      assert.ok('plan' in v && v.plan);
+      const items = v.plan.today;
+      const sum = items.reduce((s, x) => s + x.guide.minutes, 0);
+      if (items.length > 1 && sum > minutes) over++;
+      // первый день — без перебора при любом ритме
+      if (i === 0) assert.ok(items.length === 1 || sum <= minutes, `${minutes}/${days}/${level}: первый день ${sum} мин`);
+      for (const x of items) if (!x.done) d = run(d, { type: 'check', id: x.id, done: true }, c(add(start, i)));
+    }
+    const end = view(d, c(add(start, 27)));
+    assert.ok('plan' in end && end.plan);
+    assert.deepEqual(end.plan.weeks.flatMap((w) => w.tasks.filter((t) => !t.done).map((t) => t.id)), [], `${minutes}/${days}/${level}: остались задачи`);
+    // перебор допустим только при 7 днях «амбициозно» и не чаще раза в неделю
+    assert.ok(over === 0 || (days === 7 && level === 'ambitious' && over <= 4), `${minutes}/${days}/${level}: перебор ${over} дн.`);
+  }
+});

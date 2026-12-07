@@ -5,6 +5,7 @@ import { addDocument } from './kb.js';
 import { access, confirmLoginCode, ensureUser, funnelStats, getJourney, getUser, kbClear, kbStats, lastCharge, lastPayment, markRefunded, recordPayment, saveJourney, track, updateUser } from './db.js';
 import { LOGIN_CODE_RE } from './auth.js';
 import { rememberInviter, REF_DAYS } from './referral.js';
+import { alertOwner } from './alerts.js';
 
 /**
  * goal — разово одна цель и путь к ней; map — подписка на все следующие цели;
@@ -173,10 +174,11 @@ function register(b: Bot) {
 
   // сводка воронки: только владельцы. /stats — за 7 дней, /stats 30 — за 30
   const STEP_RU: Record<string, string> = {
-    bot_start: 'открыли бота', tests_done: 'ответили на 9 вопросов', result_seen: 'увидели карту', goal_set: 'выбрали цель',
+    bot_start: 'открыли бота', offer_cta: 'начали с оффера', profile_done: 'заполнили профиль', tests_done: 'ответили на 9 вопросов', result_seen: 'увидели карту', goal_set: 'выбрали цель',
     plan_started: 'начали план', checkin: 'отметили шаг', week_checkin: 'подвели неделю', coach_message: 'писали Ики',
     invoice: 'открыли оплату', paid: 'оплатили',
   };
+  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—');
   b.command('stats', async (ctx) => {
     if (!admin(ctx.from)) return;
     const days = Number(ctx.match?.trim() || 7);
@@ -187,7 +189,11 @@ function register(b: Bot) {
     await ctx.reply([
       `За ${days} дн.: новых ${s.fresh}, всего людей ${s.total}.`, '',
       ...lines, '',
-      `Звёзды: ${s.stars} ⭐ (${s.payments} оплат, без возвратов).`,
+      `Звёзды: ${s.stars} ⭐ (${s.payments} оплат, без возвратов).`, '',
+      `Первый шаг в день оплаты: ${s.firstStep.started} из ${s.firstStep.paid} (${pct(s.firstStep.started, s.firstStep.paid)}, цель > 80%)`,
+      `Вернулись через неделю (D7): ${s.d7.back} из ${s.d7.cohort} (${pct(s.d7.back, s.d7.cohort)}, цель > 15%)`,
+      `Продлили подписку хотя бы раз: ${s.renew.renewed} из ${s.renew.due} (${pct(s.renew.renewed, s.renew.due)}, цель ≥ 50%)`,
+      `Пришли по приглашению: ${s.invited} из ${s.fresh} новых (${pct(s.invited, s.fresh)}, цель ≥ 15%)`,
     ].join('\n'));
   });
 
@@ -244,7 +250,10 @@ function register(b: Bot) {
     });
   });
 
-  b.catch((e) => console.error('bot error', e.error));
+  b.catch(async (e) => {
+    console.error('bot error', e.error);
+    await alertOwner('bot', String((e.error as Error)?.message ?? e.error));
+  });
 }
 
 /** Пригласившему: друг прошёл тесты, награда начислена. */
