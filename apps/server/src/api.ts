@@ -10,7 +10,7 @@ import {
 import { createInvoice, notifyRefReward, PRODUCTS, type Product } from './bot.js';
 import { inviteInfo, rewardInvite } from './referral.js';
 import { chat, chatReady, sttReady, transcribe } from './ai.js';
-import { addMemo, doneOf, memoOf, systemPrompt, toMessages, visible } from './coach.js';
+import { addMemo, doneOf, memoOf, settingsOf, systemPrompt, toMessages, visible } from './coach.js';
 import { knowledgeFor } from './kb.js';
 import { readingKey, readingPrompt } from './reading.js';
 import { speak, ttsReady } from './tts.js';
@@ -391,11 +391,21 @@ async function coachReply(c: Context<Env>, raw: string, date: string | undefined
         const r = apply(jd, { type: 'check', id, done: true }, ctx);
         if ('data' in r) { jd = r.data; checked.push(id); }
       }
-      if (checked.length) {
-        await saveJourney(u.id, jd);
-        await track(u.id, 'checkin', { via: 'iki', n: checked.length });
+      // настройки по просьбе человека: час напоминаний и ритм (ядро проверяет допустимые значения)
+      const changed: string[] = [];
+      const set = settingsOf(all);
+      if (set.rhythm && jd.profile) {
+        const r = apply(jd, { type: 'profile', profile: { ...jd.profile, ...set.rhythm } }, ctx);
+        if ('data' in r) { jd = r.data; changed.push('rhythm'); }
       }
-      await s.write(JSON.stringify({ done: true, memo: !!memo, checked }) + '\n');
+      if (checked.length || changed.includes('rhythm')) await saveJourney(u.id, jd);
+      if (checked.length) await track(u.id, 'checkin', { via: 'iki', n: checked.length });
+      if (set.remind !== undefined && set.remind !== u.remind_hour) {
+        await updateUser(u.id, { remind_hour: set.remind });
+        changed.push('remind');
+      }
+      if (changed.length) await track(u.id, 'iki_settings', { changed });
+      await s.write(JSON.stringify({ done: true, memo: !!memo, checked, changed }) + '\n');
     } catch (e) {
       const detail = String((e as Error)?.message ?? e).slice(0, 160);
       console.error('coach failed', detail);

@@ -130,7 +130,7 @@ async function voiceSend(wav: Blob, before: string, onYou: (text: string) => voi
 }
 
 /** Итог ответа Ики: запомнил ли он что-то и какие задачи отметил сделанными. */
-export interface Reply { memo: boolean; checked: string[] }
+export interface Reply { memo: boolean; checked: string[]; changed: string[] }
 
 /** Поток ответа Ики (NDJSON): { you }, { t }, { done, memo, checked } или { error }. null — поток кончился без ответа (ничего не услышали). */
 async function readReply(res: Response, onText: (delta: string) => void, onYou?: (text: string) => void): Promise<Reply | null> {
@@ -152,11 +152,11 @@ async function readReply(res: Response, onText: (delta: string) => void, onYou?:
       const line = buf.slice(0, i).trim();
       buf = buf.slice(i + 1);
       if (!line) continue;
-      const m = JSON.parse(line) as { you?: string; t?: string; done?: boolean; memo?: boolean; checked?: string[]; error?: string; detail?: string };
+      const m = JSON.parse(line) as { you?: string; t?: string; done?: boolean; memo?: boolean; checked?: string[]; changed?: string[]; error?: string; detail?: string };
       if (m.you !== undefined) onYou?.(m.you);
       if (m.t) onText(m.t);
       if (m.error) throw new ApiError(502, { error: m.error, message: m.detail });
-      if (m.done) result = { memo: !!m.memo, checked: m.checked ?? [] };
+      if (m.done) result = { memo: !!m.memo, checked: m.checked ?? [], changed: m.changed ?? [] };
     }
     if (done) break;
   }

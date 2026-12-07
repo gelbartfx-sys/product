@@ -1,11 +1,11 @@
 import { questions, type Lang } from './ikigai.js';
-import { PROFILE_TEXT } from './journeyText.js';
+import { DAYS, MINUTES, PROFILE_TEXT } from './journeyText.js';
 import { view, type Ctx, type JourneyData, type JourneyView } from './journey.js';
 
 export type CoachRole = 'user' | 'assistant';
 export interface CoachMsg { role: CoachRole; content: string }
 /** Кто человек для Ики: имя, обращение и то, что он запомнил из разговоров. */
-export interface CoachPerson { name?: string | null; gender?: string | null; memo?: string | null }
+export interface CoachPerson { name?: string | null; gender?: string | null; memo?: string | null; remindHour?: number | null }
 
 /**
  * Ики — ИИ-сопровождение по треку. Знает досье человека (профиль, ответы, сильные стороны,
@@ -34,6 +34,8 @@ export const COACH_RULES: Record<Lang, string> = {
 
 Отметки: если человек говорит, что уже сделал задачу из списка «Сегодня» в досье (она там «не сделано»), отметь её — допиши в самом конце ответа отдельной строкой <done>id</done>, где id — код в квадратных скобках, например <done>w1t2</done>; по строке на каждую задачу. В тексте ответа скажи, что отметил. Если не уверен, о какой задаче речь, — переспроси и ничего не отмечай.
 
+Настройки: если человек просит поменять час напоминаний — допиши в конце <remind>час</remind> (число от 0 до 23, например <remind>8</remind>; выключить — <remind>off</remind>). Если просит поменять, сколько времени готов уделять, — <rhythm>минуты/дни</rhythm>, где минуты — одно из ${MINUTES.join(', ')} в день, дни — одно из ${DAYS.join(', ')} в неделю, например <rhythm>20/5</rhythm>; если просит другое число, предложи ближайшее из этих. В тексте скажи, что поменял.
+
 Если спрашивают, как пользоваться приложением, — подскажи, где это: задачи на сегодня и «Как сделать» к каждой — на экране «Мой путь»; меню (кнопка ☰ вверху) — карта сильных сторон и подробный разбор, цель и план, история целей, ритм (минуты и дни), уведомления (час напоминаний, сообщения бота, уведомления на устройстве и пробное уведомление), значок на экран, «Пригласи друга» (по ссылке другу и тебе по 7 дней с Ики), оплата и доступ. Голосовой разговор с тобой — кнопка с волной у поля ввода. Возврат и вопросы по оплате — команда /paysupport у бота.
 
 Память: если человек рассказал о себе что-то, что пригодится в следующих разговорах (обстоятельство, препятствие, предпочтение, договорённость), допиши в самом конце ответа отдельной строкой <memo>одна короткая фраза</memo>. Не записывай здоровье, деньги, политику, религию и другие чувствительные сведения. Если запоминать нечего — ничего не дописывай.`,
@@ -54,6 +56,8 @@ What you never do:
 - If the person writes about thoughts of death, self-harm or being in danger, set the track aside, answer with care and suggest contacting someone close, a local crisis line or emergency services right now.
 
 Check-ins: if the person says they have already done a task from "Today" in the profile (marked open there), check it off — add at the very end on its own line <done>id</done>, where id is the code in square brackets, e.g. <done>w1t2</done>; one line per task. Say in your answer that you checked it off. If unsure which task they mean, ask and check nothing.
+
+Settings: if the person asks to change the reminder hour, add at the end <remind>hour</remind> (0–23, e.g. <remind>8</remind>; to turn off — <remind>off</remind>). If they ask to change how much time they can give, add <rhythm>minutes/days</rhythm>, minutes one of ${MINUTES.join(', ')} per day, days one of ${DAYS.join(', ')} per week, e.g. <rhythm>20/5</rhythm>; if they name another number, offer the closest of these. Say in your answer that you changed it.
 
 If asked how to use the app, say where things are: today's tasks with "How to do it" for each — on the "My path" screen; the menu (☰ at the top) has the strengths map and detailed reading, goal and plan, goal history, rhythm (minutes and days), notifications (reminder hour, bot messages, device notifications and a test notification), home screen icon, "Invite a friend" (7 days with Iki for both via the link), payment and access. Voice chat with you — the wave button next to the input. Refunds and payment questions — the /paysupport command in the bot.
 
@@ -95,6 +99,7 @@ export function dossier(u: CoachPerson, d: JourneyData, c: Ctx): string {
     const pt = PROFILE_TEXT[c.lang];
     out.push(`${l.situation}: ${pt.situation.o[p.situation] ?? ''}`, `${l.now}: ${pt.sphere.o[p.sphere] ?? ''}`);
     out.push(`${l.rhythm}: ${p.minutes} ${l.perDay}, ${p.days} ${l.perWeek}`, `${l.moodStart}: ${p.mood}/10`);
+    if (typeof u.remindHour === 'number') out.push(c.lang === 'ru' ? `Напоминания: ${u.remindHour < 0 ? 'выключены' : `в ${u.remindHour}:00`}` : `Reminders: ${u.remindHour < 0 ? 'off' : `at ${u.remindHour}:00`}`);
   }
   if ('result' in v && v.result) {
     out.push(`${l.strengths}:`, ...v.result.strengths.map((s) => `- ${s.title}: ${s.text}${s.apply ? ` ${s.apply}` : ''}`));
@@ -152,11 +157,27 @@ export function toMessages(history: { role: CoachRole; text: string }[], text: s
 export function visible(all: string) {
   let s = all.replace(/<think>[\s\S]*?(<\/think>|$)/g, '');
   // служебные строки в конце ответа: память и отметки задач — человек их не видит
-  const tag = s.search(/<(memo|done)\b/);
+  const tag = s.search(/<(memo|done|remind|rhythm)\b/);
   if (tag >= 0) s = s.slice(0, tag);
   const tail = s.match(/<[a-z]*$/i)?.[0].toLowerCase();
-  if (tail && ['<memo>', '<think>', '<done>'].some((t) => t.startsWith(tail))) s = s.slice(0, s.length - tail.length);
+  if (tail && ['<memo>', '<think>', '<done>', '<remind>', '<rhythm>'].some((t) => t.startsWith(tail))) s = s.slice(0, s.length - tail.length);
   return s.replace(/^\s+/, '');
+}
+
+/**
+ * Настройки, которые человек попросил поменять: <remind>8</remind> (час напоминаний, off — выключить)
+ * и <rhythm>20/5</rhythm> (минут в день / дней в неделю, только из допустимых значений).
+ */
+export function settingsOf(all: string): { remind?: number; rhythm?: { minutes: number; days: number } } {
+  const out: { remind?: number; rhythm?: { minutes: number; days: number } } = {};
+  const r = all.match(/<remind>\s*(off|\d{1,2})\s*<\/remind>/i)?.[1];
+  if (r) {
+    const h = r.toLowerCase() === 'off' ? -1 : Number(r);
+    if (h === -1 || (h >= 0 && h <= 23)) out.remind = h;
+  }
+  const m = all.match(/<rhythm>\s*(\d{1,3})\s*\/\s*(\d)\s*<\/rhythm>/);
+  if (m && MINUTES.includes(Number(m[1])) && DAYS.includes(Number(m[2]))) out.rhythm = { minutes: Number(m[1]), days: Number(m[2]) };
+  return out;
 }
 
 /** Задачи на сегодня, которые человек назвал сделанными: <done>w1t2</done> в конце ответа Ики. */

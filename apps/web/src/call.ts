@@ -25,6 +25,7 @@ export interface CallEvents {
   error?: (e: CallError) => void;
   memo?: () => void;
   checked?: (ids: string[]) => void; // Ики отметил задачи, которые человек назвал сделанными
+  changed?: (what: string[]) => void; // Ики поменял час напоминаний или ритм
 }
 
 export interface Call {
@@ -228,6 +229,7 @@ class VoiceCall extends Base implements Call {
       ph.end();
       if (r?.memo) this.emit('memo');
       if (r?.checked?.length) this.emit('checked', r.checked);
+      if (r?.changed?.length) this.emit('changed', r.changed);
     } catch (e) {
       if (my !== this.turn) return;
       this.fail(e);

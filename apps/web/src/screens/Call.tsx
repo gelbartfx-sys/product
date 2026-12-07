@@ -30,6 +30,7 @@ export function CallView({ call, onEnd, onText }: { call: Call; onEnd: () => voi
     reply: setReply,
     memo: () => notify(t.coach.remembered),
     checked: (ids) => { notify(t.coach.checked(ids.length)); void api.state().then(setState).catch(() => undefined); },
+    changed: () => { notify(t.coach.changed); void api.state().then(setState).catch(() => undefined); },
     error: (e: CallError) => {
       haptic('error');
       setErr(e === 'mic' ? c.errMic : e === 'audio' ? c.errAudio : e === 'silent' ? c.errSilent : e === 'limit' ? t.coach.limit : e === 'disabled' ? t.coach.disabled : t.coach.failed);

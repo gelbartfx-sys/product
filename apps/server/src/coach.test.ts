@@ -42,7 +42,7 @@ test('Ики отвечает потоком, прячет служебное, �
   const lines = (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
   const text = lines.filter((l) => l.t).map((l) => l.t).join('');
   assert.equal(text.trim(), 'Начни с малого. Десять минут — и первый пункт списка.');
-  assert.deepEqual(lines.at(-1), { done: true, memo: true, checked: [] });
+  assert.deepEqual(lines.at(-1), { done: true, memo: true, checked: [], changed: [] });
   const sys = (seen.messages as { role: string; content: string }[])[0].content;
   assert.match(sys, /Запрещённые слова/);
   assert.match(sys, /Аня/);
@@ -152,4 +152,31 @@ test('Ики отмечает задачу на сегодня, которую �
   assert.deepEqual(lines.at(-1).checked, [open.id]);
   const after = (await (await api.request('/state', { headers: { authorization: 'tma dev:5' } })).json()) as typeof before;
   assert.ok(after.journey.plan!.today.find((x) => x.id === open.id)!.done);
+});
+
+test('Ики меняет час напоминаний и ритм по просьбе; недопустимые значения не применяются', async () => {
+  applyEnv({ DEV_AUTH: '1', WEBAPP_URL: 'https://iki.test/' });
+  const reply = (text: string) => useAi({
+    async run() {
+      const enc = new TextEncoder();
+      return new ReadableStream({ start(ctl) { ctl.enqueue(enc.encode(`data: ${JSON.stringify({ response: text })}\n\ndata: [DONE]\n\n`)); ctl.close(); } });
+    },
+  });
+  const ask = async () => (await (await api.request('/coach', { method: 'POST', headers: { authorization: 'tma dev:5', 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Поменяй' }) })).text())
+    .trim().split('\n').map((l) => JSON.parse(l));
+  reply('Готово, буду напоминать в восемь, а занятия сделаем по 40 минут пять дней.\n<remind>8</remind>\n<rhythm>40/5</rhythm>');
+  let lines = await ask();
+  assert.deepEqual(lines.at(-1).changed.sort(), ['remind', 'rhythm']);
+  assert.doesNotMatch(lines.filter((l) => l.t).map((l) => l.t).join(''), /<remind|<rhythm/);
+  let st = await (await api.request('/state', { headers: { authorization: 'tma dev:5' } })).json();
+  assert.equal(st.user.remindHour, 8);
+  assert.equal(st.journey.profile.minutes, 40);
+  reply('Хорошо.\n<remind>30</remind>\n<rhythm>25/4</rhythm>');
+  lines = await ask();
+  assert.deepEqual(lines.at(-1).changed, []);
+  st = await (await api.request('/state', { headers: { authorization: 'tma dev:5' } })).json();
+  assert.equal(st.user.remindHour, 8);
+  reply('Выключил напоминания.\n<remind>off</remind>');
+  lines = await ask();
+  assert.deepEqual(lines.at(-1).changed, ['remind']);
 });

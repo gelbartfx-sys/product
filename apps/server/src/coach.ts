@@ -11,8 +11,8 @@ export const BANNED = {
 };
 
 export function systemPrompt(u: UserRow, d: JourneyData, c: Ctx, voice = false) {
-  const person = { name: u.name || u.tg_name, gender: u.gender, memo: u.coach_memo };
+  const person = { name: u.name || u.tg_name, gender: u.gender, memo: u.coach_memo, remindHour: u.remind_hour };
   return `${COACH_RULES[c.lang]}\n${BANNED[c.lang]}${voice ? `\n${COACH_VOICE_RULE[c.lang]}` : ''}\n\n${dossier(person, d, c)}`;
 }
 
-export { addMemo, doneOf, memoOf, toMessages, visible } from '@karta/core';
+export { addMemo, doneOf, memoOf, settingsOf, toMessages, visible } from '@karta/core';

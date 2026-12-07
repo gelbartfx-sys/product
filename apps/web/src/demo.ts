@@ -5,7 +5,7 @@
  * Ики в демо отвечает через Claude (возможность артефакта «sample») с тем же досье и правилами, что на сервере.
  */
 import {
-  COACH_RULES, COACH_VOICE_RULE, addMemo, apply, doneOf, dossier, emptyJourney, memoOf, parseBirthDate, toMessages, view, visible,
+  COACH_RULES, COACH_VOICE_RULE, addMemo, apply, doneOf, dossier, settingsOf, emptyJourney, memoOf, parseBirthDate, toMessages, view, visible,
   type JourneyAction, type JourneyData, type Lang,
 } from '@karta/core';
 import type { Account, AccountInput, CoachMessage, CoachOpts, Product, State } from './api';
@@ -195,10 +195,10 @@ function getSample(): Promise<Sample | null> {
 }
 
 /** Ответ Ики в демо: та же инструкция и досье, что на сервере; текст приходит по мере появления. */
-async function coachSend(text: string, onText: (delta: string) => void, opts: CoachOpts = {}): Promise<{ memo: boolean; checked: string[] }> {
+async function coachSend(text: string, onText: (delta: string) => void, opts: CoachOpts = {}): Promise<{ memo: boolean; checked: string[]; changed: string[] }> {
   const d = D();
   const c = ctx();
-  const person = { name: d.account.name || d.account.tgName, gender: d.account.gender, memo: d.coachMemo };
+  const person = { name: d.account.name || d.account.tgName, gender: d.account.gender, memo: d.coachMemo, remindHour: d.remindHour };
   const intro = d.lang === 'ru' ? 'Хорошо, я на связи.' : 'Got it, I\'m here.';
   const msgs = [
     { role: 'user' as const, content: `${COACH_RULES[d.lang]}${opts.voice ? `\n${COACH_VOICE_RULE[d.lang]}` : ''}\n\n${dossier(person, d.journey, c)}` },
@@ -238,6 +238,13 @@ async function coachSend(text: string, onText: (delta: string) => void, opts: Co
     const r = apply(d.journey, { type: 'check', id, done: true }, c);
     if (!('error' in r)) { d.journey = r.data; checked.push(id); }
   }
+  const changed: string[] = [];
+  const set = settingsOf(all);
+  if (set.rhythm && d.journey.profile) {
+    const r = apply(d.journey, { type: 'profile', profile: { ...d.journey.profile, ...set.rhythm } }, c);
+    if (!('error' in r)) { d.journey = r.data; changed.push('rhythm'); }
+  }
+  if (set.remind !== undefined && set.remind !== d.remindHour) { d.remindHour = set.remind; changed.push('remind'); }
   save();
-  return { memo: !!memo, checked };
+  return { memo: !!memo, checked, changed };
 }
