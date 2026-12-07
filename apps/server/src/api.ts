@@ -10,7 +10,7 @@ import {
 import { createInvoice, notifyRefReward, PRODUCTS, type Product } from './bot.js';
 import { inviteInfo, rewardInvite } from './referral.js';
 import { chat, chatReady, sttReady, transcribe } from './ai.js';
-import { addMemo, doneOf, memoOf, settingsOf, systemPrompt, toMessages, visible } from './coach.js';
+import { addMemo, doneOf, memoOf, scrub, scrubStream, settingsOf, systemPrompt, toMessages, visible } from './coach.js';
 import { knowledgeFor } from './kb.js';
 import { readingKey, readingPrompt } from './reading.js';
 import { speak, ttsReady } from './tts.js';
@@ -367,17 +367,16 @@ async function coachReply(c: Context<Env>, raw: string, date: string | undefined
   return stream(c, async (s) => {
     if (you !== undefined) await s.write(JSON.stringify({ you }) + '\n');
     let all = '';
-    let sent = 0;
+    const out = scrubStream(ctx.lang);
     try {
       for await (const piece of chat(systemPrompt(u, d, ctx, voice), toMessages(history, msg), voice ? 260 : 450, knowledge)) {
         all += piece;
-        const vis = visible(all);
-        if (vis.length > sent) {
-          await s.write(JSON.stringify({ t: vis.slice(sent) }) + '\n');
-          sent = vis.length;
-        }
+        const t = out.next(visible(all));
+        if (t) await s.write(JSON.stringify({ t }) + '\n');
       }
-      const reply = visible(all).trim();
+      const last = out.end(visible(all));
+      if (last) await s.write(JSON.stringify({ t: last }) + '\n');
+      const reply = scrub(visible(all), ctx.lang).trim();
       if (!reply) throw new Error('empty_reply');
       await addCoachMessage(u.id, 'assistant', reply);
       const memo = memoOf(all);
@@ -444,18 +443,17 @@ api.post('/reading', async (c) => {
       return;
     }
     let all = '';
-    let sent = 0;
+    const out = scrubStream(ctx.lang);
     try {
       const ask = ctx.lang === 'ru' ? 'Напиши мой личный разбор.' : 'Write my personal reading.';
       for await (const piece of chat(readingPrompt(u, d, ctx), [{ role: 'user', content: ask }], 2000, knowledge)) {
         all += piece;
-        const vis = visible(all);
-        if (vis.length > sent) {
-          await s.write(JSON.stringify({ t: vis.slice(sent) }) + '\n');
-          sent = vis.length;
-        }
+        const t = out.next(visible(all));
+        if (t) await s.write(JSON.stringify({ t }) + '\n');
       }
-      const text = visible(all).trim();
+      const last = out.end(visible(all));
+      if (last) await s.write(JSON.stringify({ t: last }) + '\n');
+      const text = scrub(visible(all), ctx.lang).trim();
       if (text.length < 200) throw new Error('short_reading');
       await saveReading(u.id, key, u.lang, text);
       await track(u.id, 'reading_ready');

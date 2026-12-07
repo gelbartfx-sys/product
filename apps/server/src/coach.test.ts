@@ -10,6 +10,7 @@ import { nodeSqlite } from './sqlite.js';
 import { useAi } from './ai.js';
 import { api } from './api.js';
 import { reminderFor } from './reminders.js';
+import { scrub, scrubStream } from './coach.js';
 import { apply, emptyJourney, TEST_BLOCKS, type JourneyData, type JourneyAction } from '@karta/core';
 
 applyEnv({ DEV_AUTH: '1', WEBAPP_URL: 'https://iki.test/', COACH_MODEL: '@cf/qwen/qwen3-30b-a3b-fp8' });
@@ -179,4 +180,29 @@ test('Ики меняет час напоминаний и ритм по про�
   reply('Выключил напоминания.\n<remind>off</remind>');
   lines = await ask();
   assert.deepEqual(lines.at(-1).changed, ['remind']);
+});
+
+test('страховка правила 2: запретные слова заменяются словами качеств, падеж и регистр сохраняются', () => {
+  assert.equal(scrub('Твоя матрица говорит: энергии много, но карма тянет. Матрицей это не объяснить.', 'ru'),
+    'Твоя карта говорит: силы много, но задача тянет. Картой это не объяснить.');
+  assert.equal(scrub('Дата рождения и дату рождения не называю; аркан, арканов, кармический опыт.', 'ru'),
+    'День рождения и день рождения не называю; качество, качеств, жизненный опыт.');
+  // похожие обычные слова не трогаем
+  assert.equal(scrub('Положи в карман; дата встречи; энергичный шаг.', 'ru'), 'Положи в карман; дата встречи; энергичный шаг.');
+  assert.equal(scrub('Your Matrix and karma; the date of birth; ENERGY.', 'en'), 'Your Map and lesson; the birthday; DRIVE.');
+  assert.equal(scrub('Rearrange the matrixx', 'en'), 'Rearrange the matrixx');
+});
+
+test('поток без запретных слов: слово и сочетание, разорванные на куски, всё равно заменяются', () => {
+  const run = (pieces: string[], lang: 'ru' | 'en') => {
+    const s = scrubStream(lang);
+    let all = '', out = '';
+    for (const p of pieces) { all += p; out += s.next(all); }
+    return out + s.end(all);
+  };
+  assert.equal(run(['Тво', 'я мат', 'ри', 'ца и эне', 'ргия. Дата', ' рожд', 'ения — не про ', 'тебя.'], 'ru'),
+    'Твоя карта и сила. День рождения — не про тебя.');
+  assert.equal(run(['The date', ' of', ' bi', 'rth and the matr', 'ix.'], 'en'), 'The birthday and the map.');
+  const plain = 'Начни с малого. Десять минут — и первый пункт списка.';
+  assert.equal(run(plain.split(''), 'ru'), plain);
 });
