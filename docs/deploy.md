@@ -61,13 +61,12 @@ git clone https://github.com/gelbartfx-sys/product ~/iki && cd ~/iki && bash scr
 - Проверка: меню → «Уведомления» → включить → «Прислать пробное».
 
 
-## Выкладка без Терминала (GitHub Actions)
+## Выкладка без Терминала (Cloudflare Workers Builds)
 
-Один раз:
-1. Cloudflare → My Profile → API Tokens → Create Token → шаблон «Edit Cloudflare Workers»; в Permissions добавить Account → D1 → Edit. Создать, скопировать токен.
-2. GitHub → репозиторий → Settings → Secrets and variables → Actions → New repository secret:
-   `CLOUDFLARE_API_TOKEN` — токен из шага 1; `CLOUDFLARE_ACCOUNT_ID` — Account ID (Cloudflare → Workers & Pages, справа).
-Дальше каждый push в `main` проходит тесты и выкатывается сам (вкладка Actions).
+Один раз: Cloudflare → Workers & Pages → iki → Settings → Build → Connect → GitHub, репозиторий `gelbartfx-sys/product`, ветка `main`.
+Build command: `npm run build`; Deploy command: `npm run deploy:cf`; Root directory: `/`.
+Дальше каждый push в `main` собирается и выкатывается сам. Токенов в GitHub не нужно: Cloudflare выдаёт сборке свой.
+Если шаг миграций упадёт с ошибкой доступа — в настройках сборки дать её токену право D1: Edit.
 
 ## Ключи моделей и голоса — без Терминала
 

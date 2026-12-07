@@ -8,7 +8,7 @@
 - `npm run typecheck` — типы во всех пакетах.
 - `npm run build` — сборка мини-приложения.
 - `DEV_AUTH=1 npm run dev:server` + `npm run dev:web` — локально в браузере, пользователь из `?dev=<id>`.
-- Выкладка: каждый push в `main` выкатывает GitHub Actions (`.github/workflows/deploy.yml`: тесты → миграции → deploy → /bot/setup). Вручную — `bash scripts/deploy.sh`. Бот `@iki_path_bot`. Подробно — `docs/deploy.md`.
+- Выкладка: каждый push в `main` выкатывает Cloudflare Workers Builds (репозиторий подключён в Cloudflare; сборка `npm run build`, выкладка `npm run deploy:cf`: миграции → deploy → /bot/setup). Токенов в GitHub нет. Вручную — `bash scripts/deploy.sh`. Бот `@iki_path_bot`. Подробно — `docs/deploy.md`.
 
 ## Где что
 

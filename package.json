@@ -12,7 +12,8 @@
     "build": "npm run build -w @karta/web",
     "dev:web": "npm run dev -w @karta/web",
     "dev:server": "npm run dev -w @karta/server",
-    "start": "npm run start -w @karta/server"
+    "start": "npm run start -w @karta/server",
+    "deploy:cf": "cd apps/server && npx wrangler d1 migrations apply iki --remote --config ../../wrangler.toml && npx wrangler deploy --config ../../wrangler.toml && curl -fsS \"$(grep -oE '^WEBAPP_URL = \\\"[^\\\"]+' ../../wrangler.toml | cut -d'\\\"' -f2)/bot/setup\""
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
