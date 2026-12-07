@@ -7,7 +7,7 @@ import type { Lang, Level, Load, Stage } from '@karta/core';
  * что человек получит, кнопка называет следующий шаг. Человек не видит, на чём построен расчёт.
  */
 const ru = {
-  appName: 'Карта потенциала',
+  appName: 'iki',
   offer: {
     title: 'Твои таланты уже в тебе. Осталось увидеть путь',
     sub: 'Туда ли ты идёшь? Проверим за 10 минут.',
@@ -451,7 +451,7 @@ const ru = {
 type Dict = typeof ru;
 
 const en: Dict = {
-  appName: 'Potential Map',
+  appName: 'iki',
   offer: {
     title: 'Your talents are already in you. Now see your path',
     sub: 'Are you heading the right way? Find out in 10 minutes.',
