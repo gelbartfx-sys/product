@@ -63,7 +63,7 @@ git clone https://github.com/gelbartfx-sys/product ~/iki && cd ~/iki && bash scr
 
 ## Выкладка без Терминала (Cloudflare Workers Builds)
 
-Один раз: Cloudflare → Workers & Pages → iki → Settings → Build → Connect → GitHub, репозиторий `gelbartfx-sys/product`, ветка `main`.
+Подключено 07.12.2026: Cloudflare → Workers & Pages → iki → Settings → Build → GitHub, репозиторий `gelbartfx-sys/product`, ветка `main`, сборки для других веток выключены.
 Build command: `npm run build`; Deploy command: `npm run deploy:cf`; Root directory: `/`.
 Дальше каждый push в `main` собирается и выкатывается сам. Токенов в GitHub не нужно: Cloudflare выдаёт сборке свой.
 Если шаг миграций упадёт с ошибкой доступа — в настройках сборки дать её токену право D1: Edit.
