@@ -151,14 +151,14 @@ export type TestBlockId = (typeof TEST_BLOCKS)[number]['id'];
 const low = (x: string) => (x ? x.charAt(0).toLowerCase() + x.slice(1) : x);
 export const INSIGHT: Record<Lang, Record<TestBlockId, (a: string, b: string) => string>> = {
   ru: {
-    abilities: (a, b) => `Тебе легко даётся: ${low(a)}. А люди уже приходят к тебе с просьбой: ${low(b)}. Это и есть опора, на которой строится твой путь.`,
-    energy: (a, b) => `Силы прибавляются, ${low(a)}. А забирает их ${low(b)}. План построим так, чтобы первого было больше, а второго меньше.`,
-    values: (a, b) => `Прожить жизнь не зря для тебя значит: «${a}». А роль, в которой ты видишь себя: ${low(b)}. Цель поставим так, чтобы она вела к этому.`,
+    abilities: (a, b) => `Тебе легко даётся «${low(a)}», а люди уже приходят с просьбой «${low(b)}». То, за чем к тебе идут без всякой рекламы, — навык, который ты, скорее всего, недооцениваешь. На нём и построим путь.`,
+    energy: (a, b) => `Силы прибавляются, ${low(a)}, а забирает их ${low(b)}. Это правило не только для отдыха: дело, где первого больше, чем второго, можно делать годами без выгорания. По нему и соберём план.`,
+    values: (a, b) => `Прожить жизнь не зря для тебя значит «${a}», а видишь ты себя в роли «${low(b)}». Роль — это способ, а смысл — первое: если роль однажды перестанет радовать, смысл подскажет следующую. Цель поставим так, чтобы она работала на смысл.`,
   },
   en: {
-    abilities: (a, b) => `What comes easily to you: ${low(a)}. And people already come to you for: ${low(b)}. This is the foundation your path is built on.`,
-    energy: (a, b) => `You gain strength when: ${low(a)}. What drains it: ${low(b)}. We will build the plan to give you more of the first and less of the second.`,
-    values: (a, b) => `A life that mattered, for you, means: "${a}". And the role you see yourself in: ${low(b)}. We will set a goal that leads there.`,
+    abilities: (a, b) => `"${a}" comes easily to you, and people already come to you for "${low(b)}". What people seek you out for without any advertising is a skill you most likely underrate. That is what we will build your path on.`,
+    energy: (a, b) => `You gain strength from "${low(a)}" and lose it with "${low(b)}". This is not just about rest: work with more of the first than the second can be done for years without burning out. We will build the plan on that rule.`,
+    values: (a, b) => `A life that mattered, for you, means "${a}", and you see yourself as "${low(b)}". The role is the way, the meaning comes first: if the role ever stops feeling right, the meaning will point to the next one. We will set a goal that serves the meaning.`,
   },
 };
 
