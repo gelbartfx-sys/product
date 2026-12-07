@@ -260,3 +260,19 @@ test('карта по ответам: без флага — как раньше;
   assert.equal(v1.result.strengths.length, 3);
   for (const s of v1.result.strengths) assert.ok(s.echo === undefined || s.echo.includes('«'));
 });
+
+test('четыре ступени целей: первые четыре цикла подписки дают разные цели и недели', async () => {
+  const { WEEKS } = await import('./journeyText.js');
+  const d0 = untilResult();
+  const hist = (n: number) => Array.from({ length: n }, () => ({ ...({} as JourneyData['history'][number]), achieved: 'yes' as const }));
+  for (const lang of ['ru', 'en'] as const) {
+    const sets = [0, 1, 2, 3].map((n) => goalOptions({ ...d0, history: hist(n) }, lang).map((g) => g.text).join('|'));
+    assert.equal(new Set(sets).size, 4, `${lang}: цели ступеней повторяются`);
+    // после четвёртой ступени — последняя, без ошибки
+    assert.deepEqual(goalOptions({ ...d0, history: hist(6) }, lang).map((g) => g.text).join('|'), sets[3]);
+    for (let s = 0; s < 4; s++) {
+      const weeks = WEEKS[lang].map((tier) => tier[s].map((w) => w.join('|')).join('||'));
+      assert.equal(new Set(weeks).size, 4, `${lang}: недели ситуации ${s} повторяются между ступенями`);
+    }
+  }
+});
