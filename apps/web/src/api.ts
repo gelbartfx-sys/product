@@ -84,6 +84,8 @@ export interface State {
     coach: boolean; coachUntil: string | null;
     /** напоминать и сообщением бота; на скольких устройствах включены пуш-уведомления */
     remindTg: boolean; pushDevices: number;
+    /** «Пригласи друга»: личная ссылка, дней с Ики в награду, сколько пришло и сколько прошли тесты */
+    invite: { link: string; days: number; invited: number; rewarded: number };
   };
   price: number;      // подписка, звёзд в месяц
   priceGoal: number;  // одна цель, звёзд разово

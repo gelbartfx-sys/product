@@ -7,7 +7,8 @@ import {
   access, addCoachMessage, addPushSub, clearCoach, coachCountToday, coachHistory, deletePushSub, deleteUser, ensureUser, getJourney, getUser,
   pushCount, pushSubs, saveJourney, takeLoginCode, track, updateUser, type UserRow,
 } from './db.js';
-import { createInvoice, PRODUCTS, type Product } from './bot.js';
+import { createInvoice, notifyRefReward, PRODUCTS, type Product } from './bot.js';
+import { inviteInfo, rewardInvite } from './referral.js';
 import { chat, chatReady, sttReady, transcribe } from './ai.js';
 import { addMemo, memoOf, systemPrompt, toMessages, visible } from './coach.js';
 import { knowledgeFor } from './kb.js';
@@ -97,6 +98,7 @@ async function state(u: UserRow, date?: string | null) {
       remindHour: u.remind_hour,
       remindTg: !!u.remind_tg,
       pushDevices: await pushCount(u.id),
+      invite: await inviteInfo(u),
     },
     price: config.priceMapMonth,
     priceGoal: config.priceGoal,
@@ -153,7 +155,10 @@ api.post('/journey', async (c) => {
   if (action.type === 'start' && r.data.plan?.pass) await updateUser(u.id, { goal_passes: Math.max(0, (u.goal_passes ?? 0) - 1) });
   const ev = FUNNEL[action.type];
   if (ev) await track(u.id, ev, action.type === 'goal' ? { level: action.level } : undefined);
-  if (action.type === 'answer' && Object.keys(r.data.answers).length === 9 && Object.keys(before.answers).length < 9) await track(u.id, 'tests_done');
+  if (action.type === 'answer' && Object.keys(r.data.answers).length === 9 && Object.keys(before.answers).length < 9) {
+    await track(u.id, 'tests_done');
+    await rewardInvite(u, config.botToken ? notifyRefReward : undefined);
+  }
   if (action.type === 'check' && action.done) await track(u.id, 'checkin');
   return c.json(await state((await getUser(u.id))!, date));
 });
@@ -235,6 +240,8 @@ api.post('/import', async (c) => {
   await updateUser(u.id, patch);
   await saveJourney(u.id, sanitizeJourney(b.journey, lang));
   await track(u.id, 'demo_import');
+  const fresh = (await getUser(u.id))!;
+  if (Object.keys(getJourney(fresh).answers).length === 9) await rewardInvite(fresh, config.botToken ? notifyRefReward : undefined);
   return c.json(await state((await getUser(u.id))!));
 });
 

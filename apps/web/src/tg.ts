@@ -77,10 +77,10 @@ export function requestContact(): Promise<boolean> {
   });
 }
 
-export function share(text: string) {
-  const bot = import.meta.env.VITE_BOT_LINK as string | undefined;
-  if (!bot) return;
-  const url = `https://t.me/share/url?url=${encodeURIComponent(bot + '?start=src_share')}&text=${encodeURIComponent(text)}`;
-  if (tg) tg.openTelegramLink(url);
-  else window.open(url, '_blank');
+/** Поделиться ссылкой: в Telegram — выбор чата, в браузере — системное «Поделиться», иначе окно Telegram. */
+export async function shareLink(link: string, text: string) {
+  const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+  if (tg) return tg.openTelegramLink(url);
+  if (navigator.share) { try { await navigator.share({ text, url: link }); return; } catch { /* закрыли окно — ничего */ return; } }
+  window.open(url, '_blank', 'noopener');
 }

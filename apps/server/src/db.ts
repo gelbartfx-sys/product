@@ -50,6 +50,8 @@ export interface UserRow {
   coach_memo: string | null;
   tg_photo: string | null;
   remind_tg: number;
+  ref_by: number | null;
+  ref_rewarded: number;
 }
 
 export function getUser(id: number) {
@@ -63,7 +65,7 @@ export async function ensureUser(id: number, lang: Lang, source?: string | null)
 }
 
 const UPDATABLE = ['lang', 'birth_date', 'consent_at', 'form_json', 'form_done', 'ikigai_paid', 'sub_until', 'tz_offset', 'remind_hour', 'last_remind', 'journey_json', 'goal_passes', 'plan_active',
-  'tg_name', 'tg_username', 'name', 'gender', 'city', 'email', 'phone', 'contacts_consent_at', 'news', 'coach_until', 'coach_memo', 'tg_photo', 'remind_tg'] as const;
+  'tg_name', 'tg_username', 'name', 'gender', 'city', 'email', 'phone', 'contacts_consent_at', 'news', 'coach_until', 'coach_memo', 'tg_photo', 'remind_tg', 'ref_by', 'ref_rewarded'] as const;
 type Updatable = (typeof UPDATABLE)[number];
 
 export async function updateUser(id: number, patch: Partial<Pick<UserRow, Updatable>>) {
@@ -220,6 +222,13 @@ export async function kbStats() {
 
 export function kbClear() {
   return db().run('DELETE FROM kb');
+}
+
+/** Сколько друзей пришло по ссылке и сколько из них прошли тесты (награда выдана). */
+export async function refCounts(userId: number) {
+  const r = await db().first<{ invited: number; rewarded: number }>(
+    'SELECT COUNT(*) AS invited, COALESCE(SUM(ref_rewarded), 0) AS rewarded FROM users WHERE ref_by = ?', userId);
+  return { invited: r?.invited ?? 0, rewarded: r?.rewarded ?? 0 };
 }
 
 /**

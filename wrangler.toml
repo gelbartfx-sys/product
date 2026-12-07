@@ -34,9 +34,9 @@ COACH_DAILY_LIMIT = "30"
 ADMIN_IDS = "@bezoplatny"        # владельцы: пополняют базу знаний Ики документами в бота
 FREE_ACCESS_IDS = "@bezoplatny"   # Telegram ID или @имя через запятую — полный доступ без оплаты для проверки (свой ID: команда /id у бота)
 AZURE_SPEECH_REGION = "westeurope"
-PRICE_GOAL_STARS = "390"
-PRICE_MAP_MONTH_STARS = "290"
-PRICE_COACH_MONTH_STARS = "590"
+PRICE_GOAL_STARS = "150"
+PRICE_MAP_MONTH_STARS = "300"
+PRICE_COACH_MONTH_STARS = "450"
 
 [observability]
 enabled = true

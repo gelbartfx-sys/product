@@ -13,6 +13,7 @@ import { signSession, verifySession } from './auth.js';
 import { b64u, encryptPush, validSubscription } from './webpush.js';
 import { runReminders } from './reminders.js';
 import { addDocument, chunks, knowledgeFor } from './kb.js';
+import { inviteInfo, rememberInviter, rewardInvite } from './referral.js';
 import { apply, emptyJourney, TEST_BLOCKS, type JourneyAction, type JourneyData } from '@karta/core';
 
 const TOKEN = '123456:test-token';
@@ -160,4 +161,24 @@ test('база знаний: документ режется на куски, к
   assert.match(k, /Деньги приходят через дело/);
   assert.match(k, /не произноси/);
   assert.equal(await knowledgeFor('xyz qqq', 'ru'), '');
+});
+
+test('пригласи друга: запоминаем пригласившего, награда обоим один раз', async () => {
+  await ensureUser(20, 'ru');
+  await ensureUser(21, 'ru');
+  await rememberInviter(21, 'ref_20', true);
+  await rememberInviter(20, 'ref_20', true); // сам себя — нельзя
+  assert.equal((await getUser(21))!.ref_by, 20);
+  assert.equal((await getUser(20))!.ref_by, null);
+  const told: number[] = [];
+  assert.equal(await rewardInvite((await getUser(21))!, async (id) => told.push(id)), true);
+  assert.equal(await rewardInvite((await getUser(21))!), false); // второй раз — нет
+  for (const id of [20, 21]) {
+    const days = (new Date((await getUser(id))!.coach_until!).getTime() - Date.now()) / 86400000;
+    assert.ok(days > 6.9 && days <= 7, `${id}: ${days}`);
+  }
+  assert.deepEqual(told, [20]);
+  const info = await inviteInfo((await getUser(20))!);
+  assert.equal(info.invited, 1);
+  assert.equal(info.rewarded, 1);
 });

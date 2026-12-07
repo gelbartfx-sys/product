@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { DAYS, MINUTES, PROFILE_TEXT, type JourneyView } from '@karta/core';
 import { api } from '../api';
 import { useApp, type MenuSection } from '../ctx';
-import { Choice, Icon, Ring, Sheet, Toggle, st } from '../components';
+import { Choice, Count, Icon, Ring, Sheet, Toggle, st } from '../components';
 import { Facts } from '../viz';
-import { DEMO, haptic, requestContact, tg } from '../tg';
+import { DEMO, haptic, requestContact, shareLink, tg } from '../tg';
 import { installWay, standalone } from '../pwa';
 import { Avatar, InstallGuide, NotifySettings } from './Device';
 import { MapView, PlanChoice, TaskView, Weeks, findTask } from './Path';
@@ -23,7 +23,7 @@ export function Menu({ section, onNav, onClose }: { section: MenuSection; onNav:
   const back = () => (section === 'root' ? onClose() : onNav('root'));
   const titles: Record<MenuSection, string> = {
     root: t.menu.title, account: t.account.title, map: t.result.title, goal: t.menu.goal, history: t.history.title, rhythm: t.rhythmEdit.title, access: t.access.title,
-    notify: t.notify.title, install: t.install.title,
+    notify: t.notify.title, install: t.install.title, invite: t.invite.title,
   };
   return (
     <Sheet title={titles[section]} onClose={back}>
@@ -34,6 +34,7 @@ export function Menu({ section, onNav, onClose }: { section: MenuSection; onNav:
       {section === 'history' && <History />}
       {section === 'rhythm' && <Rhythm onNav={onNav} />}
       {section === 'access' && <Access />}
+      {section === 'invite' && <Invite />}
       {section === 'notify' && <NotifySettings onInstall={() => onNav('install')} />}
       {section === 'install' && <>
         <p className="lead rise" style={st(1)}>{t.install.lead}</p>
@@ -85,8 +86,9 @@ function Root({ onNav, onClose }: { onNav: (s: MenuSection) => void; onClose: ()
       <Row i={5} icon="sliders" title={m.rhythm} sub={p ? m.rhythmSub(p.minutes, p.days) : m.locked.rhythm} locked={!p} onClick={() => onNav('rhythm')} />
       <Row i={6} icon="bell" title={m.notify} sub={m.notifySub(state.user.remindHour, ways)} onClick={() => onNav('notify')} />
       {!DEMO && <Row i={7} icon="install" title={m.install} sub={m.installSub(installed)} onClick={() => onNav('install')} />}
-      <Row i={8} icon="chat" title={m.coach} sub={m.coachSub(state.user.coach)} onClick={() => { onClose(); openCoach(); }} />
-      <Row i={9} icon="wallet" title={m.access} sub={accessLine} onClick={() => onNav('access')} />
+      {!!state.user.invite.link && <Row i={8} icon="gift" title={m.invite} sub={m.inviteSub(state.user.invite.days, state.user.invite.invited)} onClick={() => onNav('invite')} />}
+      <Row i={9} icon="chat" title={m.coach} sub={m.coachSub(state.user.coach)} onClick={() => { onClose(); openCoach(); }} />
+      <Row i={10} icon="wallet" title={m.access} sub={accessLine} onClick={() => onNav('access')} />
     </div>
   );
 }
@@ -272,6 +274,30 @@ function AccountForm() {
       <p className="note rise" style={st(10)}>{k.privacy}</p>
       <button className={confirm ? 'btn danger wide' : 'btn ghost wide'} disabled={busy} onClick={remove}>{confirm ? k.deleteConfirm : k.delete}</button>
       {confirm && <button className="btn ghost wide" onClick={() => setConfirm(false)}>{k.keep}</button>}
+    </>
+  );
+}
+
+/** «Пригласи друга»: личная ссылка, «Поделиться» и сколько друзей уже пришло. */
+function Invite() {
+  const { t, state } = useApp();
+  const k = t.invite;
+  const v = state.user.invite;
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <p className="lead rise" style={st(1)}>{k.lead(v.days)}</p>
+      <section className="tile dev-card tile-in" style={st(2)}>
+        <code className="invite-link">{v.link}</code>
+        <button className="btn primary wide" onClick={() => { haptic(); void shareLink(v.link, k.text); }}><Icon name="send" size={16} />{k.share}</button>
+        <button className="btn ghost wide" onClick={async () => {
+          try { await navigator.clipboard.writeText(v.link); setCopied(true); haptic('success'); } catch { setCopied(false); }
+        }}>{copied ? k.copied : k.copy}</button>
+      </section>
+      <div className="stats tile-in" style={st(3)}>
+        <div className="tile stat"><b><Count value={v.invited} /></b><span className="muted">{k.invited}</span></div>
+        <div className="tile stat"><b><Count value={v.rewarded} /></b><span className="muted">{k.rewarded}</span></div>
+      </div>
     </>
   );
 }

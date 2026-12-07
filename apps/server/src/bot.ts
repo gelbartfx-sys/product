@@ -4,6 +4,7 @@ import { config, isAdmin, webhookSecret } from './config.js';
 import { addDocument } from './kb.js';
 import { access, confirmLoginCode, ensureUser, getJourney, getUser, kbClear, kbStats, lastCharge, recordPayment, saveJourney, track, updateUser } from './db.js';
 import { LOGIN_CODE_RE } from './auth.js';
+import { rememberInviter, REF_DAYS } from './referral.js';
 
 /**
  * goal — разово одна цель и путь к ней; map — подписка на все следующие цели;
@@ -28,6 +29,7 @@ const T = {
     loginYes: 'Да, войти',
     loginDone: 'Готово, вход выполнен. Вернись в приложение iki — оно уже открывает твой путь.',
     loginOld: 'Ссылка для входа устарела. Нажми «Войти через Telegram» в приложении ещё раз.',
+    refReward: `Твой друг прошёл тесты по твоей ссылке — тебе ${REF_DAYS} дней с Ики. Открой приложение и поговори с ним.`,
     title: { goal: 'Одна цель и путь к ней', map: 'Подписка: путь от цели к цели', coach: 'Путь с Ики' },
     desc: {
       goal: 'Измеримая цель, план на 4 недели под твой ритм, трекер и итог «было → стало». Оплата один раз',
@@ -50,6 +52,7 @@ const T = {
     loginYes: 'Yes, sign in',
     loginDone: 'Done, you are signed in. Go back to the iki app — it is already opening your path.',
     loginOld: 'This sign-in link has expired. Tap "Sign in with Telegram" in the app again.',
+    refReward: `Your friend finished the tests via your link — you get ${REF_DAYS} days with Iki. Open the app and talk to him.`,
     title: { goal: 'One goal and the path to it', map: 'Subscription: goal after goal', coach: 'The path with Iki' },
     desc: {
       goal: 'A measurable goal, a 4-week plan around your rhythm, a tracker and a before → after review. Paid once',
@@ -98,7 +101,9 @@ function register(b: Bot) {
       await ctx.reply(T[lang].login, { reply_markup: new InlineKeyboard().text(T[lang].loginYes, `login:${code}`) });
       return;
     }
-    await ensureUser(ctx.from!.id, lang, payload);
+    const isNew = !(await getUser(ctx.from!.id));
+    await ensureUser(ctx.from!.id, lang, payload?.startsWith('ref_') ? 'ref' : payload);
+    await rememberInviter(ctx.from!.id, payload, isNew);
     await track(ctx.from!.id, 'bot_start', { payload, lang });
     await ctx.reply(T[lang].hello, {
       reply_markup: new InlineKeyboard().webApp(T[lang].open, webAppUrl(payload ? { src: payload } : undefined)),
@@ -196,6 +201,12 @@ function register(b: Bot) {
   });
 
   b.catch((e) => console.error('bot error', e.error));
+}
+
+/** Пригласившему: друг прошёл тесты, награда начислена. */
+export function notifyRefReward(inviterId: number, lang: string) {
+  const l: Lang = lang === 'ru' ? 'ru' : 'en';
+  return getBot().api.sendMessage(inviterId, T[l].refReward, { reply_markup: new InlineKeyboard().webApp(T[l].open, webAppUrl({ open: 'coach' })) });
 }
 
 export async function createInvoice(userId: number, lang: Lang, product: Product): Promise<string> {
