@@ -10,7 +10,7 @@ import {
 import { createInvoice, notifyRefReward, PRODUCTS, type Product } from './bot.js';
 import { inviteInfo, rewardInvite } from './referral.js';
 import { chat, chatReady, sttReady, transcribe } from './ai.js';
-import { addMemo, memoOf, systemPrompt, toMessages, visible } from './coach.js';
+import { addMemo, doneOf, memoOf, systemPrompt, toMessages, visible } from './coach.js';
 import { knowledgeFor } from './kb.js';
 import { readingKey, readingPrompt } from './reading.js';
 import { speak, ttsReady } from './tts.js';
@@ -382,7 +382,20 @@ async function coachReply(c: Context<Env>, raw: string, date: string | undefined
       await addCoachMessage(u.id, 'assistant', reply);
       const memo = memoOf(all);
       if (memo) await updateUser(u.id, { coach_memo: addMemo(u.coach_memo, memo, ctx.today) });
-      await s.write(JSON.stringify({ done: true, memo: !!memo }) + '\n');
+      // Ики отметил задачи, которые человек назвал сделанными, — только открытые задачи на сегодня
+      const checked: string[] = [];
+      let jd = d;
+      const v = view(d, ctx);
+      const open = new Set('plan' in v && v.plan ? v.plan.today.filter((x) => !x.done).map((x) => x.id) : []);
+      for (const id of doneOf(all).filter((x) => open.has(x))) {
+        const r = apply(jd, { type: 'check', id, done: true }, ctx);
+        if ('data' in r) { jd = r.data; checked.push(id); }
+      }
+      if (checked.length) {
+        await saveJourney(u.id, jd);
+        await track(u.id, 'checkin', { via: 'iki', n: checked.length });
+      }
+      await s.write(JSON.stringify({ done: true, memo: !!memo, checked }) + '\n');
     } catch (e) {
       const detail = String((e as Error)?.message ?? e).slice(0, 160);
       console.error('coach failed', detail);

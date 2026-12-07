@@ -42,7 +42,7 @@ test('Ики отвечает потоком, прячет служебное, �
   const lines = (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
   const text = lines.filter((l) => l.t).map((l) => l.t).join('');
   assert.equal(text.trim(), 'Начни с малого. Десять минут — и первый пункт списка.');
-  assert.deepEqual(lines.at(-1), { done: true, memo: true });
+  assert.deepEqual(lines.at(-1), { done: true, memo: true, checked: [] });
   const sys = (seen.messages as { role: string; content: string }[])[0].content;
   assert.match(sys, /Запрещённые слова/);
   assert.match(sys, /Аня/);
@@ -133,4 +133,23 @@ test('личный разбор: пишется один раз под отве�
   assert.equal(calls, 1); // второй раз — из сохранённого
   const got = await (await api.request('/reading', { headers: { authorization: 'tma dev:5' } })).json();
   assert.equal(got.text, long.trim());
+});
+
+test('Ики отмечает задачу на сегодня, которую человек назвал сделанной; чужие коды не трогает', async () => {
+  applyEnv({ DEV_AUTH: '1', WEBAPP_URL: 'https://iki.test/' });
+  const before = (await (await api.request('/state', { headers: { authorization: 'tma dev:5' } })).json()) as { journey: { plan?: { today: { id: string; done: boolean }[] } } };
+  const open = before.journey.plan!.today.find((x) => !x.done)!;
+  useAi({
+    async run() {
+      const enc = new TextEncoder();
+      const text = `Отлично, отметил! Так держать.\n<done>${open.id}</done>\n<done>w4t2</done>`;
+      return new ReadableStream({ start(ctl) { ctl.enqueue(enc.encode(`data: ${JSON.stringify({ response: text })}\n\ndata: [DONE]\n\n`)); ctl.close(); } });
+    },
+  });
+  const res = await api.request('/coach', { method: 'POST', headers: { authorization: 'tma dev:5', 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Я сделал задачу' }) });
+  const lines = (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lines.filter((l) => l.t).map((l) => l.t).join('').trim(), 'Отлично, отметил! Так держать.');
+  assert.deepEqual(lines.at(-1).checked, [open.id]);
+  const after = (await (await api.request('/state', { headers: { authorization: 'tma dev:5' } })).json()) as typeof before;
+  assert.ok(after.journey.plan!.today.find((x) => x.id === open.id)!.done);
 });

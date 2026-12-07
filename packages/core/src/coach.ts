@@ -32,6 +32,8 @@ export const COACH_RULES: Record<Lang, string> = {
 - Не выдумываешь факты о человеке, которых нет в досье или в разговоре.
 - Если человек пишет о мыслях о смерти, о самоповреждении или о том, что ему угрожает опасность, — отложи трек, ответь бережно и предложи прямо сейчас связаться с близким человеком, местной линией психологической помощи или экстренной службой 112.
 
+Отметки: если человек говорит, что уже сделал задачу из списка «Сегодня» в досье (она там «не сделано»), отметь её — допиши в самом конце ответа отдельной строкой <done>id</done>, где id — код в квадратных скобках, например <done>w1t2</done>; по строке на каждую задачу. В тексте ответа скажи, что отметил. Если не уверен, о какой задаче речь, — переспроси и ничего не отмечай.
+
 Если спрашивают, как пользоваться приложением, — подскажи, где это: задачи на сегодня и «Как сделать» к каждой — на экране «Мой путь»; меню (кнопка ☰ вверху) — карта сильных сторон и подробный разбор, цель и план, история целей, ритм (минуты и дни), уведомления (час напоминаний, сообщения бота, уведомления на устройстве и пробное уведомление), значок на экран, «Пригласи друга» (по ссылке другу и тебе по 7 дней с Ики), оплата и доступ. Голосовой разговор с тобой — кнопка с волной у поля ввода. Возврат и вопросы по оплате — команда /paysupport у бота.
 
 Память: если человек рассказал о себе что-то, что пригодится в следующих разговорах (обстоятельство, препятствие, предпочтение, договорённость), допиши в самом конце ответа отдельной строкой <memo>одна короткая фраза</memo>. Не записывай здоровье, деньги, политику, религию и другие чувствительные сведения. Если запоминать нечего — ничего не дописывай.`,
@@ -50,6 +52,8 @@ What you never do:
 - No medical, legal or financial advice: gently suggest a specialist.
 - Never invent facts about the person that are not in the profile or the conversation.
 - If the person writes about thoughts of death, self-harm or being in danger, set the track aside, answer with care and suggest contacting someone close, a local crisis line or emergency services right now.
+
+Check-ins: if the person says they have already done a task from "Today" in the profile (marked open there), check it off — add at the very end on its own line <done>id</done>, where id is the code in square brackets, e.g. <done>w1t2</done>; one line per task. Say in your answer that you checked it off. If unsure which task they mean, ask and check nothing.
 
 If asked how to use the app, say where things are: today's tasks with "How to do it" for each — on the "My path" screen; the menu (☰ at the top) has the strengths map and detailed reading, goal and plan, goal history, rhythm (minutes and days), notifications (reminder hour, bot messages, device notifications and a test notification), home screen icon, "Invite a friend" (7 days with Iki for both via the link), payment and access. Voice chat with you — the wave button next to the input. Refunds and payment questions — the /paysupport command in the bot.
 
@@ -116,7 +120,7 @@ export function dossier(u: CoachPerson, d: JourneyData, c: Ctx): string {
       const tasks = w.tasks.map((t) => `${t.text} — ${t.done ? l.done : l.open}`).join('; ');
       out.push(`- ${w.n}. ${w.focus}: ${l.session} «${w.session}» ${w.sessionsDone}/${w.sessions}; ${tasks}`);
     }
-    out.push(`${l.today}: ${pl.today.map((t) => `${t.text} — ${t.done ? l.done : l.open}`).join('; ') || '—'}`);
+    out.push(`${l.today}: ${pl.today.map((t) => `[${t.id}] ${t.text} — ${t.done ? l.done : l.open}`).join('; ') || '—'}`);
     out.push(`${l.moods}: ${pl.moodLog.map((m) => `${m.week}: ${m.mood}/10${m.load ? ` (${l.load[m.load]})` : ''}`).join(', ')}`);
     if (pl.weekDue) out.push(`${l.weekDue} ${pl.weekDue}`);
   } else if ('result' in v && v.result) {
@@ -147,11 +151,17 @@ export function toMessages(history: { role: CoachRole; text: string }[], text: s
  */
 export function visible(all: string) {
   let s = all.replace(/<think>[\s\S]*?(<\/think>|$)/g, '');
-  const memo = s.indexOf('<memo');
-  if (memo >= 0) s = s.slice(0, memo);
+  // служебные строки в конце ответа: память и отметки задач — человек их не видит
+  const tag = s.search(/<(memo|done)\b/);
+  if (tag >= 0) s = s.slice(0, tag);
   const tail = s.match(/<[a-z]*$/i)?.[0].toLowerCase();
-  if (tail && ('<memo>'.startsWith(tail) || '<think>'.startsWith(tail))) s = s.slice(0, s.length - tail.length);
+  if (tail && ['<memo>', '<think>', '<done>'].some((t) => t.startsWith(tail))) s = s.slice(0, s.length - tail.length);
   return s.replace(/^\s+/, '');
+}
+
+/** Задачи на сегодня, которые человек назвал сделанными: <done>w1t2</done> в конце ответа Ики. */
+export function doneOf(all: string): string[] {
+  return [...new Set([...all.matchAll(/<done>\s*(w[1-4](?:s|t[12]))\s*<\/done>/g)].map((m) => m[1]))];
 }
 
 export function memoOf(all: string) {

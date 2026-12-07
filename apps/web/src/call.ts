@@ -24,6 +24,7 @@ export interface CallEvents {
   reply?: (text: string) => void;   // ответ Ики на данный момент
   error?: (e: CallError) => void;
   memo?: () => void;
+  checked?: (ids: string[]) => void; // Ики отметил задачи, которые человек назвал сделанными
 }
 
 export interface Call {
@@ -226,6 +227,7 @@ class VoiceCall extends Base implements Call {
       if (!heard) { this.streamDone = true; this.set('listening'); return; } // ничего не разобрали — слушаем дальше
       ph.end();
       if (r?.memo) this.emit('memo');
+      if (r?.checked?.length) this.emit('checked', r.checked);
     } catch (e) {
       if (my !== this.turn) return;
       this.fail(e);

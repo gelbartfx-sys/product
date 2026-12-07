@@ -15,4 +15,4 @@ export function systemPrompt(u: UserRow, d: JourneyData, c: Ctx, voice = false) 
   return `${COACH_RULES[c.lang]}\n${BANNED[c.lang]}${voice ? `\n${COACH_VOICE_RULE[c.lang]}` : ''}\n\n${dossier(person, d, c)}`;
 }
 
-export { addMemo, memoOf, toMessages, visible } from '@karta/core';
+export { addMemo, doneOf, memoOf, toMessages, visible } from '@karta/core';

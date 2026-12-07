@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../ctx';
+import { api } from '../api';
 import { Icon } from '../components';
 import { Buddy, type Mood } from '../buddy';
 import { DEMO, haptic } from '../tg';
@@ -11,7 +12,7 @@ import type { Call, CallError, CallState } from '../call';
  * вернуться к переписке. Касание знака — перебить Ики (в демо — начать говорить).
  */
 export function CallView({ call, onEnd, onText }: { call: Call; onEnd: () => void; onText: () => void }) {
-  const { t, notify } = useApp();
+  const { t, notify, setState } = useApp();
   const c = t.call;
   const [st, setSt] = useState<CallState>(call.state);
   const [you, setYou] = useState('');
@@ -28,11 +29,12 @@ export function CallView({ call, onEnd, onText }: { call: Call; onEnd: () => voi
     user: (x) => { setYou(x); setReply(''); },
     reply: setReply,
     memo: () => notify(t.coach.remembered),
+    checked: (ids) => { notify(t.coach.checked(ids.length)); void api.state().then(setState).catch(() => undefined); },
     error: (e: CallError) => {
       haptic('error');
       setErr(e === 'mic' ? c.errMic : e === 'audio' ? c.errAudio : e === 'silent' ? c.errSilent : e === 'limit' ? t.coach.limit : e === 'disabled' ? t.coach.disabled : t.coach.failed);
     },
-  }), [call, c, t, notify]);
+  }), [call, c, t, notify, setState]);
 
   const mood: Mood = st === 'thinking' || st === 'connecting' ? 'think' : st === 'speaking' ? 'talk' : 'idle';
   const status = err && st !== 'speaking' ? '' : {

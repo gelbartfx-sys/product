@@ -103,7 +103,7 @@ export interface CoachState { messages: CoachMessage[]; memo: string | null; use
 /** Ответ Ики потоком строк JSON: кусочки текста приходят сразу, озвучка начинается с первой фразы. */
 export interface CoachOpts { voice?: boolean; signal?: AbortSignal }
 
-async function coachSend(text: string, onText: (delta: string) => void, opts: CoachOpts = {}): Promise<{ memo: boolean }> {
+async function coachSend(text: string, onText: (delta: string) => void, opts: CoachOpts = {}): Promise<Reply> {
   const res = await fetch(`${BASE}/api/coach`, {
     method: 'POST',
     headers: { authorization: authHeader(), 'content-type': 'application/json' },
@@ -129,8 +129,11 @@ async function voiceSend(wav: Blob, before: string, onYou: (text: string) => voi
   return readReply(res, onText, onYou);
 }
 
-/** Поток ответа Ики (NDJSON): { you }, { t }, { done, memo } или { error }. null — поток кончился без ответа (ничего не услышали). */
-async function readReply(res: Response, onText: (delta: string) => void, onYou?: (text: string) => void): Promise<{ memo: boolean } | null> {
+/** Итог ответа Ики: запомнил ли он что-то и какие задачи отметил сделанными. */
+export interface Reply { memo: boolean; checked: string[] }
+
+/** Поток ответа Ики (NDJSON): { you }, { t }, { done, memo, checked } или { error }. null — поток кончился без ответа (ничего не услышали). */
+async function readReply(res: Response, onText: (delta: string) => void, onYou?: (text: string) => void): Promise<Reply | null> {
   if (!res.ok || !res.body) await parse(res);
   if (!(res.headers.get('content-type') ?? '').includes('ndjson')) {
     const j = (await res.json()) as { you?: string };
@@ -140,7 +143,7 @@ async function readReply(res: Response, onText: (delta: string) => void, onYou?:
   const reader = res.body!.getReader();
   const dec = new TextDecoder();
   let buf = '';
-  let result: { memo: boolean } | null = null;
+  let result: Reply | null = null;
   for (;;) {
     const { done, value } = await reader.read();
     if (value) buf += dec.decode(value, { stream: true });
@@ -149,11 +152,11 @@ async function readReply(res: Response, onText: (delta: string) => void, onYou?:
       const line = buf.slice(0, i).trim();
       buf = buf.slice(i + 1);
       if (!line) continue;
-      const m = JSON.parse(line) as { you?: string; t?: string; done?: boolean; memo?: boolean; error?: string; detail?: string };
+      const m = JSON.parse(line) as { you?: string; t?: string; done?: boolean; memo?: boolean; checked?: string[]; error?: string; detail?: string };
       if (m.you !== undefined) onYou?.(m.you);
       if (m.t) onText(m.t);
       if (m.error) throw new ApiError(502, { error: m.error, message: m.detail });
-      if (m.done) result = { memo: !!m.memo };
+      if (m.done) result = { memo: !!m.memo, checked: m.checked ?? [] };
     }
     if (done) break;
   }

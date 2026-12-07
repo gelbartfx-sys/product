@@ -66,7 +66,7 @@ function CoachPay() {
 }
 
 function Chat({ prefill }: { prefill?: string }) {
-  const { t, state, notify } = useApp();
+  const { t, state, notify, setState } = useApp();
   const c = t.coach;
   const lang = state.user.lang;
   const [msgs, setMsgs] = useState<CoachMessage[]>([]);
@@ -139,6 +139,8 @@ function Chat({ prefill }: { prefill?: string }) {
       phrases.end();
       haptic('success');
       if (r.memo) notify(c.remembered);
+      // Ики отметил задачи — обновим путь, чтобы галочки появились и на экране «Мой путь»
+      if (r.checked.length) { notify(c.checked(r.checked.length)); void api.state().then(setState).catch(() => undefined); }
       setInfo((x) => (x ? { ...x, used: x.used + 1 } : x));
       if (r.memo) void api.coach().then((x) => setInfo(x)).catch(() => undefined);
     } catch (e) {
